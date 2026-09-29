@@ -63,7 +63,7 @@ uv run -m bofus.plots
 uv run -m bofus.tables
 ```
 
-`bofus.tables` writes the LaTeX tables of the paper to `latex/neurips/tables/` (override with `TABLES_DIR`). `bofus.plots` writes all figures to `plots/`, organized as:
+`bofus.tables` writes the LaTeX tables of the paper to `latex/neurips2026/tables/` (override with `TABLES_DIR`). `bofus.plots` writes all figures to `plots/`, organized as:
 
 | Directory | Contents |
 |---|---|

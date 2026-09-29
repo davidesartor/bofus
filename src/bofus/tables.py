@@ -12,7 +12,7 @@ from bofus.plots import (
     median_and_ci,
 )
 
-TABLES_DIR = os.environ.get("TABLES_DIR", "latex/neurips/tables")
+TABLES_DIR = os.environ.get("TABLES_DIR", "latex/neurips2026/tables")
 
 NAMES = {
     "gramacylee": "GramacyLee",

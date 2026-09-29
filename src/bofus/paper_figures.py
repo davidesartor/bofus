@@ -22,7 +22,7 @@ from bofus.plots import (
 YS = f"{RESULTS_DIR}/ys_filtered.parquet"
 YS_ALL = f"{RESULTS_DIR}/ys_all.parquet"
 SUMMARY = f"{RESULTS_DIR}/summary_filtered.parquet"
-FIGURES = os.environ.get("FIGURES_DIR", "latex/neurips/figures")
+FIGURES = os.environ.get("FIGURES_DIR", "latex/neurips2026/figures")
 INITIAL_ACQUISITIONS = 10
 
 RIDGES = ["gramacylee", "ackley", "hartmann", "rosenbrock", "michalewicz"]
