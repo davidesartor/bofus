@@ -26,7 +26,7 @@ We propose a method for Functional Bayesian Optimization (FBO) that searches a s
 │   ├── kernels.py       # Kernel functions (RBF, Matérn)
 │   ├── acquisition.py   # Acquisition functions and optimization
 │   └── targets/         # Functional benchmarks (ridge, sinc) and real-world tasks
-├── results/             # Experiment outputs (see below)
+├── papers/neurips2026/results/  # Experiment outputs (see below)
 └── plots/               # Generated figures
 ```
 
@@ -42,15 +42,15 @@ uv sync
 We provide an archive of all pre-computed results — no need to rerun the sweep to reproduce the figures. Download and extract:
 
 ```bash
-tar -xzf results.tar.gz
+tar -xzf results.tar.gz && mkdir -p papers/neurips2026 && mv results/neurips2026 papers/neurips2026/results
 ```
 
-The archive contains:
-- `results/neurips2026/{target_fn}/{method_dir}/{profile}_lengthscale_{lengthscale}/seed_{seed}.pkl` — raw per-run results
-- `results/neurips2026/summary_all.parquet` — aggregated summary across all hyperparameter combinations
-- `results/neurips2026/summary_filtered.parquet` — summary filtered to the best profile and lengthscale per (method, target)
-- `results/neurips2026/ys_all.parquet` — per-acquisition observation values for all runs
-- `results/neurips2026/ys_filtered.parquet` — same, filtered to the best hyperparameter combination
+The archive unpacks to `results/neurips2026/`, which the command above moves to `papers/neurips2026/results/`:
+- `papers/neurips2026/results/{target_fn}/{method_dir}/{profile}_lengthscale_{lengthscale}/seed_{seed}.pkl` — raw per-run results
+- `papers/neurips2026/results/summary_all.parquet` — aggregated summary across all hyperparameter combinations
+- `papers/neurips2026/results/summary_filtered.parquet` — summary filtered to the best profile and lengthscale per (method, target)
+- `papers/neurips2026/results/ys_all.parquet` — per-acquisition observation values for all runs
+- `papers/neurips2026/results/ys_filtered.parquet` — same, filtered to the best hyperparameter combination
 
 `method_dir` is the method name plus a suffix per ablation flag (e.g. `ours_no_natural_grad`, `ours_rcond_1e-08`, `ours_fixed_k_5`, `shilton_reduced_grid`, `ours_constrain_order`).
 
@@ -99,7 +99,7 @@ bash latex/neurips2026/build.sh
 
 This writes `latex/neurips2026/build/main.pdf` and `latex/neurips2026/build/poster.pdf`.
 The poster's result panels are redrawn from the saved results in
-`results/neurips2026/ys_filtered.parquet`; no experiments are rerun.
+`papers/neurips2026/results/ys_filtered.parquet`; no experiments are rerun.
 
 ## Running Individual Experiments to Spot Check
 
@@ -128,7 +128,7 @@ uv run -m bofus.run \
 - `--constrain_order` — constrain the basis points to an ordered simplex (ours only)
 - `--fixed_k` — hold the basis size at this k, spending the whole evaluation budget there
 
-Results are saved to `results/neurips2026/{target_fn}/{method_dir}/{profile}_lengthscale_{lengthscale}/seed_{seed}.pkl`.
+Results are saved to `papers/neurips2026/results/{target_fn}/{method_dir}/{profile}_lengthscale_{lengthscale}/seed_{seed}.pkl`.
 
 ## Running the Full Sweep (SLURM)
 

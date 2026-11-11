@@ -844,7 +844,7 @@ if __name__ == "__main__":
     ).run()
 
     # save results
-    save_dir = f"results/neurips2026/{args.target_fn}/{args.method}"
+    save_dir = f"papers/neurips2026/results/{args.target_fn}/{args.method}"
     if args.disable_natural_gradient:
         save_dir += f"_no_natural_grad"
     if args.sample_candidates_from_gp:

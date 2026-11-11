@@ -22,7 +22,7 @@ cd "$latex_dir"
 
 # poster result panels come straight from the saved results
 "$python" figures/make_result_figs.py \
-  "$repo_dir/results/neurips2026/ys_filtered.parquet" \
+  "$repo_dir/papers/neurips2026/results/ys_filtered.parquet" \
   figures figures/solutions.json
 "$python" figures/make_strata_fig.py figures/strata_3d.png
 "$python" figures/mask_mosaic_labels.py figures/vlse_mosaic.png figures/vlse_mosaic_maroon.png
