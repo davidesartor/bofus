@@ -1,0 +1,66 @@
+\begin{table}[t]
+\centering
+\caption{Average and final regret (median and 95\% CI) across methods and benchmark functions. Columns group projections (left), functional ridges (middle) and real-world tasks (right). $\text{\ding{55}}$ indicates the method does not support the corresponding problem class.}
+\label{tab:regret_combined}
+\setlength{\tabcolsep}{2pt}
+\renewcommand{\arraystretch}{1.0}
+\tiny
+\begin{tabular}{l cc cc cc}
+\toprule
+& \multicolumn{2}{c}{\textbf{Sinc-1D} [$10^{-2}$]} & \multicolumn{2}{c}{\textbf{GramacyLee} [$10^{-1}$]} & \multicolumn{2}{c}{\textbf{Brachistochrone} [$10^{-2}$]} \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7}
+\textbf{Method} & \textbf{Avg} & \textbf{Final} & \textbf{Avg} & \textbf{Final} & \textbf{Avg} & \textbf{Final} \\
+\midrule
+Random     & $8.02\ [6.26, 8.89]$ & $6.67\ [5.01, 7.43]$ & $5.53\ [5.38, 5.61]$ & $5.19\ [5.14, 5.24]$ & $12.4\ [11.8, 13.0]$ & $9.80\ [8.06, 11.5]$ \\
+\kundu     & $8.48\ [7.79, 8.69]$ & $2.38\ [2.06, 2.76]$ & $6.56\ [6.50, 6.65]$ & $6.37\ [6.37, 6.37]$ & $10.8\ [10.3, 11.3]$ & $5.16\ [4.86, 5.51]$ \\
+\vien      & $2.58\ [2.31, 2.82]$ & $0.31\ [0.26, 0.33]$ & $5.45\ [5.39, 5.53]$ & $5.13\ [5.13, 5.13]$ & $7.42\ [7.15, 7.83]$ & $3.28\ [3.11, 3.52]$ \\
+\shilton   & $6.86\ [6.16, 7.72]$ & $0.19\ [0.18, 0.26]$ & $5.50\ [5.38, 5.63]$ & $5.13\ [5.13, 5.13]$ & $5.07\ [3.91, 6.78]$ & $\mathbf{0.87\ [0.84, 0.91]}$ \\
+\vellanky  & $9.65\ [9.62, 9.73]$ & $6.24\ [6.10, 6.46]$ & $5.52\ [5.41, 6.48]$ & $5.13\ [5.13, 6.37]$ & $9.15\ [8.98, 9.42]$ & $2.26\ [2.25, 2.29]$ \\
+\wycoff    & $\mathbf{1.93\ [1.85, 2.04]}$ & $\mathbf{0.06\ [0.05, 0.07]}$ & $\mathbf{4.35\ [4.01, 5.04]}$ & $\mathbf{3.42\ [2.08, 4.35]}$ & $\mathbf{4.71\ [4.46, 4.83]}$ & $1.02\ [1.01, 1.06]$ \\
+\midrule\midrule
+& \multicolumn{2}{c}{\textbf{Sinc-2D} [$10^{-2}$]} & \multicolumn{2}{c}{\textbf{Ackley} [$10^{1}$]} & \multicolumn{2}{c}{\textbf{MNIST} [$10^{-2}$]} \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7}
+\textbf{Method} & \textbf{Avg} & \textbf{Final} & \textbf{Avg} & \textbf{Final} & \textbf{Avg} & \textbf{Final} \\
+\midrule
+Random     & $6.80\ [6.52, 7.20]$ & $6.38\ [6.01, 6.99]$ & $1.58\ [1.55, 1.59]$ & $1.46\ [1.43, 1.51]$ & $2.18\ [2.15, 2.19]$ & $2.16\ [2.14, 2.18]$ \\
+\kundu     & $6.45\ [6.37, 6.55]$ & $3.85\ [3.64, 4.01]$ & $1.60\ [1.58, 1.61]$ & $1.51\ [1.49, 1.53]$ & $2.25\ [2.23, 2.27]$ & $2.09\ [2.08, 2.10]$ \\
+\vien      & $4.74\ [4.37, 5.06]$ & $2.02\ [1.82, 2.21]$ & $1.60\ [1.57, 1.62]$ & $1.54\ [1.45, 1.58]$ & $2.17\ [2.16, 2.20]$ & $2.15\ [2.12, 2.17]$ \\
+\shilton   & $6.66\ [6.42, 7.04]$ & $3.56\ [3.45, 3.81]$ & $1.39\ [1.35, 1.41]$ & $1.15\ [1.07, 1.22]$ & $2.15\ [2.14, 2.20]$ & $2.09\ [2.07, 2.12]$ \\
+\vellanky  & \text{\ding{55}} & \text{\ding{55}} & \text{\ding{55}} & \text{\ding{55}} & $2.36\ [2.23, 2.93]$ & $2.17\ [2.14, 2.21]$ \\
+\wycoff    & $\mathbf{2.70\ [2.65, 2.81]}$ & $\mathbf{0.76\ [0.70, 0.80]}$ & $\mathbf{0.66\ [0.61, 0.84]}$ & $\mathbf{0.09\ [0.06, 0.25]}$ & $\mathbf{2.11\ [2.10, 2.12]}$ & $\mathbf{2.06\ [2.04, 2.08]}$ \\
+\midrule\midrule
+& \multicolumn{2}{c}{\textbf{Sinc-3D} [$10^{-2}$]} & \multicolumn{2}{c}{\textbf{Hartmann} [$10^{0}$]} & \multicolumn{2}{c}{\textbf{Pendulum} [$10^{2}$]} \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7}
+\textbf{Method} & \textbf{Avg} & \textbf{Final} & \textbf{Avg} & \textbf{Final} & \textbf{Avg} & \textbf{Final} \\
+\midrule
+Random     & $5.22\ [5.04, 5.41]$ & $4.99\ [4.76, 5.23]$ & $3.14\ [3.11, 3.16]$ & $3.04\ [3.00, 3.07]$ & $5.29\ [5.22, 5.31]$ & $4.99\ [4.94, 5.05]$ \\
+\kundu     & $5.09\ [5.00, 5.19]$ & $3.59\ [3.53, 3.63]$ & $2.94\ [2.91, 2.95]$ & $2.65\ [2.63, 2.68]$ & $5.08\ [5.05, 5.13]$ & $4.91\ [4.88, 4.93]$ \\
+\vien      & $3.96\ [3.78, 4.05]$ & $3.16\ [3.10, 3.25]$ & $2.56\ [2.54, 2.58]$ & $2.37\ [2.36, 2.40]$ & $5.05\ [5.01, 5.12]$ & $4.63\ [4.58, 4.72]$ \\
+\shilton   & $5.46\ [5.12, 5.68]$ & $3.43\ [3.40, 3.48]$ & $2.58\ [2.52, 2.59]$ & $2.42\ [2.38, 2.46]$ & $4.74\ [4.72, 4.77]$ & $4.34\ [4.30, 4.40]$ \\
+\vellanky  & \text{\ding{55}} & \text{\ding{55}} & \text{\ding{55}} & \text{\ding{55}} & \text{\ding{55}} & \text{\ding{55}} \\
+\wycoff    & $\mathbf{3.40\ [3.36, 3.44]}$ & $\mathbf{2.74\ [2.69, 2.77]}$ & $\mathbf{1.36\ [1.35, 1.37]}$ & $\mathbf{0.78\ [0.78, 0.78]}$ & $\mathbf{4.22\ [4.12, 4.33]}$ & $\mathbf{3.36\ [3.27, 3.55]}$ \\
+\midrule\midrule
+& \multicolumn{2}{c}{\textbf{Sinc-4D} [$10^{-2}$]} & \multicolumn{2}{c}{\textbf{Rosenbrock} [$10^{4}$]} & \multicolumn{2}{c}{\textbf{Pinwheel} [$10^{0}$]} \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7}
+\textbf{Method} & \textbf{Avg} & \textbf{Final} & \textbf{Avg} & \textbf{Final} & \textbf{Avg} & \textbf{Final} \\
+\midrule
+Random     & $3.62\ [3.58, 3.75]$ & $3.46\ [3.33, 3.60]$ & $6.57\ [6.51, 6.63]$ & $6.10\ [5.92, 6.21]$ & $1.99\ [1.87, 2.03]$ & $1.23\ [1.08, 1.42]$ \\
+\kundu     & $4.39\ [4.19, 4.54]$ & $2.64\ [2.62, 2.67]$ & $5.91\ [5.85, 5.94]$ & $5.33\ [5.31, 5.37]$ & $1.75\ [1.68, 1.83]$ & $1.47\ [1.42, 1.54]$ \\
+\vien      & $2.73\ [2.68, 2.76]$ & $\mathbf{2.43\ [2.42, 2.44]}$ & $5.39\ [5.33, 5.49]$ & $4.75\ [4.68, 4.89]$ & $2.95\ [2.86, 3.08]$ & $2.25\ [2.19, 2.33]$ \\
+\shilton   & $5.37\ [4.79, 6.00]$ & $2.60\ [2.58, 2.63]$ & $5.05\ [4.97, 5.13]$ & $4.42\ [4.30, 4.46]$ & $1.73\ [1.69, 1.77]$ & $1.50\ [1.48, 1.59]$ \\
+\vellanky  & \text{\ding{55}} & \text{\ding{55}} & \text{\ding{55}} & \text{\ding{55}} & $2.80\ [2.79, 2.81]$ & $2.53\ [2.53, 2.54]$ \\
+\wycoff    & $\mathbf{2.73\ [2.70, 2.79]}$ & $2.47\ [2.46, 2.48]$ & $\mathbf{3.04\ [2.90, 3.20]}$ & $\mathbf{0.20\ [0.19, 0.22]}$ & $\mathbf{1.07\ [1.02, 1.22]}$ & $\mathbf{0.12\ [0.10, 0.18]}$ \\
+\midrule\midrule
+& \multicolumn{2}{c}{\textbf{Sinc-5D} [$10^{-2}$]} & \multicolumn{2}{c}{\textbf{Michalewicz} [$10^{0}$]} & \multicolumn{2}{c}{\textbf{Hopper} [$-10^{0}$]} \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7}
+\textbf{Method} & \textbf{Avg} & \textbf{Final} & \textbf{Avg} & \textbf{Final} & \textbf{Avg} & \textbf{Final} \\
+\midrule
+Random     & $4.59\ [4.49, 4.72]$ & $4.45\ [4.26, 4.59]$ & $4.20\ [4.18, 4.21]$ & $4.11\ [4.09, 4.14]$ & $1.84\ [1.75, 1.95]$ & $2.36\ [2.14, 2.51]$ \\
+\kundu     & $4.85\ [4.75, 4.92]$ & $3.62\ [3.60, 3.66]$ & $3.96\ [3.93, 3.97]$ & $3.72\ [3.70, 3.75]$ & $1.87\ [1.79, 1.98]$ & $1.92\ [1.82, 2.02]$ \\
+\vien      & $3.68\ [3.64, 3.71]$ & $\mathbf{3.36\ [3.36, 3.37]}$ & $3.74\ [3.72, 3.75]$ & $3.38\ [3.34, 3.42]$ & $1.53\ [1.50, 1.54]$ & $1.59\ [1.55, 1.63]$ \\
+\shilton   & $6.55\ [6.05, 6.96]$ & $3.42\ [3.40, 3.43]$ & $3.81\ [3.79, 3.82]$ & $3.65\ [3.63, 3.67]$ & $2.23\ [2.19, 2.28]$ & $2.53\ [2.43, 2.57]$ \\
+\vellanky  & \text{\ding{55}} & \text{\ding{55}} & \text{\ding{55}} & \text{\ding{55}} & $1.46\ [1.46, 1.46]$ & $1.47\ [1.47, 1.47]$ \\
+\wycoff    & $\mathbf{3.67\ [3.63, 3.70]}$ & $3.40\ [3.38, 3.43]$ & $\mathbf{3.22\ [3.21, 3.22]}$ & $\mathbf{2.93\ [2.89, 2.93]}$ & $\mathbf{2.36\ [2.28, 2.53]}$ & $\mathbf{2.96\ [2.69, 3.05]}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
