@@ -2,9 +2,9 @@
 
 Davide Sartor, Meghan E. Huber, Donghyun Kim, Nathan Wycoff · University of Massachusetts Amherst · **NeurIPS 2026**
 
-📄 **Paper:** [`latex/neurips2026/build/main.pdf`](latex/neurips2026/build/main.pdf)
+📄 **Paper:** [`latex/neurips2026/build/main.pdf`](latex/neurips2026/build/main.pdf) · 🖼️ **Poster:** [`latex/neurips2026/build/poster.pdf`](latex/neurips2026/build/poster.pdf)
 
-This is the code and paper as presented at NeurIPS 2026. The exact snapshot is kept at tag [`neurips-2026-camera-ready`](../../tree/neurips-2026-camera-ready).
+This is the code, paper and poster as presented at NeurIPS 2026. The exact snapshot is kept at tag [`neurips-2026-camera-ready`](../../tree/neurips-2026-camera-ready).
 
 ## Overview
 
@@ -46,11 +46,11 @@ tar -xzf results.tar.gz
 ```
 
 The archive contains:
-- `results/{target_fn}/{method_dir}/{profile}_lengthscale_{lengthscale}/seed_{seed}.pkl` — raw per-run results
-- `results/summary_all.parquet` — aggregated summary across all hyperparameter combinations
-- `results/summary_filtered.parquet` — summary filtered to the best profile and lengthscale per (method, target)
-- `results/ys_all.parquet` — per-acquisition observation values for all runs
-- `results/ys_filtered.parquet` — same, filtered to the best hyperparameter combination
+- `results/neurips2026/{target_fn}/{method_dir}/{profile}_lengthscale_{lengthscale}/seed_{seed}.pkl` — raw per-run results
+- `results/neurips2026/summary_all.parquet` — aggregated summary across all hyperparameter combinations
+- `results/neurips2026/summary_filtered.parquet` — summary filtered to the best profile and lengthscale per (method, target)
+- `results/neurips2026/ys_all.parquet` — per-acquisition observation values for all runs
+- `results/neurips2026/ys_filtered.parquet` — same, filtered to the best hyperparameter combination
 
 `method_dir` is the method name plus a suffix per ablation flag (e.g. `ours_no_natural_grad`, `ours_rcond_1e-08`, `ours_fixed_k_5`, `shilton_reduced_grid`, `ours_constrain_order`).
 
@@ -91,6 +91,16 @@ uv run -m bofus.tables
 
 `RESULTS_DIR` and `PLOTS_DIR` override the input and output directories of both scripts.
 
+## Building the Paper and Poster
+
+```bash
+bash latex/neurips2026/build.sh
+```
+
+This writes `latex/neurips2026/build/main.pdf` and `latex/neurips2026/build/poster.pdf`.
+The poster's result panels are redrawn from the saved results in
+`results/neurips2026/ys_filtered.parquet`; no experiments are rerun.
+
 ## Running Individual Experiments to Spot Check
 
 A single run takes a method, target function, and hyperparameters:
@@ -118,7 +128,7 @@ uv run -m bofus.run \
 - `--constrain_order` — constrain the basis points to an ordered simplex (ours only)
 - `--fixed_k` — hold the basis size at this k, spending the whole evaluation budget there
 
-Results are saved to `results/{target_fn}/{method_dir}/{profile}_lengthscale_{lengthscale}/seed_{seed}.pkl`.
+Results are saved to `results/neurips2026/{target_fn}/{method_dir}/{profile}_lengthscale_{lengthscale}/seed_{seed}.pkl`.
 
 ## Running the Full Sweep (SLURM)
 

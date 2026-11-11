@@ -7,7 +7,7 @@ import pandas as pd
 from tqdm import tqdm
 import joblib
 
-RESULTS_DIR = os.environ.get("RESULTS_DIR", "results/neurips")
+RESULTS_DIR = os.environ.get("RESULTS_DIR", "results/neurips2026")
 LABELS = ["target_fn", "method", "profile", "lengthscale"]
 
 # the lengthscale is picked on the methods the paper compares, so an ablation variant

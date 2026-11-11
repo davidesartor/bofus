@@ -16,7 +16,7 @@ import jax.random as jr
 from tqdm import tqdm
 import pickle
 
-RESULTS_DIR = os.environ.get("RESULTS_DIR", "results/neurips")
+RESULTS_DIR = os.environ.get("RESULTS_DIR", "results/neurips2026")
 PLOTS_DIR = os.environ.get("PLOTS_DIR", "plots")
 
 # every running best panel uses this rect, so the tick label gutter is identical
