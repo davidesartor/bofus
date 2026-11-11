@@ -1,3 +1,11 @@
+# Bayesian Optimization on Function Spaces via Sparse RKHS Manifolds
+
+Davide Sartor, Meghan E. Huber, Donghyun Kim, Nathan Wycoff · University of Massachusetts Amherst · **NeurIPS 2026**
+
+📄 **Paper:** [`latex/neurips2026/build/main.pdf`](latex/neurips2026/build/main.pdf)
+
+This `neurips2026` branch is the snapshot of the code and paper as presented at NeurIPS 2026.
+
 ## Overview
 
 Code for the NeurIPS 2026 paper *Bayesian Optimization on Function Spaces via Sparse RKHS Manifolds*.
