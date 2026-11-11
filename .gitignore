@@ -1,8 +1,25 @@
-# Ignore npz files
+# Ignore npz and pkl files
 *.npz
+*.pkl
+*.parquet
+*.csv
+*.txt
+*tar.gz
+
+# Ignore run outputs (results may be a symlink, so no trailing slash)
+results
+plots/
 
 # Ignore logs
 logs/
+*.out
+.slurm-logs/
+
+# Ignore jax compilation cache
+.jaxcache/
+
+# Ignore ./data
+data/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
@@ -211,3 +228,13 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# sweep artifacts
+.summary_cache/
+.sweep_manifests*/
+sweep_*.log
+seed_report.html
+time_report.html
+
+# local artifacts
+outputs/
