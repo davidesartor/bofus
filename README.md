@@ -2,9 +2,9 @@
 
 Davide Sartor, Meghan E. Huber, Donghyun Kim, Nathan Wycoff · University of Massachusetts Amherst · **NeurIPS 2026**
 
-📄 **Paper:** [`latex/neurips2026/build/main.pdf`](latex/neurips2026/build/main.pdf)
+📄 **Paper:** [`latex/neurips2026/build/main.pdf`](latex/neurips2026/build/main.pdf) · 🖼️ **Poster:** [`latex/neurips2026/build/poster.pdf`](latex/neurips2026/build/poster.pdf)
 
-This `neurips2026` branch is the snapshot of the code and paper as presented at NeurIPS 2026.
+This `neurips2026` branch is the snapshot of the code, paper and poster as presented at NeurIPS 2026.
 
 ## Overview
 
@@ -90,6 +90,16 @@ uv run -m bofus.tables
 | `plots/convergence/` | Appendix: Monte Carlo convergence of the ridge functionals |
 
 `RESULTS_DIR` and `PLOTS_DIR` override the input and output directories of both scripts.
+
+## Building the Paper and Poster
+
+```bash
+bash latex/neurips2026/build.sh
+```
+
+This writes `latex/neurips2026/build/main.pdf` and `latex/neurips2026/build/poster.pdf`.
+The poster's result panels are redrawn from the saved results in
+`results/neurips2026/ys_filtered.parquet`; no experiments are rerun.
 
 ## Running Individual Experiments to Spot Check
 

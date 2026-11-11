@@ -1,0 +1,402 @@
+% NeurIPS 2026 poster (140 x 90 cm): maroon sidebar + three story columns.
+\documentclass[final]{beamer}
+\usepackage[size=custom,width=140,height=90,scale=1.25]{beamerposter}
+\usetheme{umassposter}
+\usepackage{amsmath}
+\special{pdf:minorversion 7}
+\setbeamersize{text margin left=0cm, text margin right=0cm}
+\graphicspath{{figures/}}
+\newlength{\sidew}\setlength{\sidew}{25.5cm}
+
+% ---------- paper macros ----------
+\newcommand{\Hs}{\mathcal{H}}
+\newcommand{\D}{\mathcal{D}}
+\newcommand{\M}{\mathcal{M}}
+\newcommand{\acq}{\mathcal{I}}
+\newcommand{\norm}[1]{\lVert #1 \rVert}
+\newcommand{\inner}[2]{\langle #1, #2 \rangle}
+
+% Native TikZ figure for the l0 manifold section (poster style, no matplotlib).
+% Left: fixed linear subspace (prior work): many atoms on fixed supports, only weights move.
+% Right: M^m (L0MO): few atoms, weights and supports move.
+% Bottom: nested strata M^1 ⊂ M^2 ⊂ ... ⊂ H.
+\newcommand{\LzeroFig}{%
+\begin{tikzpicture}[x=1cm,y=1cm,
+  declare function={g(\x,\c)=exp(-((\x-\c)/0.85)^2);},
+  vup/.style={-{Stealth[length=7pt]},line width=1.6pt},
+  hlr/.style={{Stealth[length=7pt]}-{Stealth[length=7pt]},line width=1.8pt}]
+  \def\W{13.9}
+  % ---------------- left panel ----------------
+  \begin{scope}
+    \path (-0.3,-1.55) rectangle (\W+0.3,6.3);
+    \begin{scope}\clip (-0.3,-1.55) rectangle (\W+0.3,6.3);
+    \node[anchor=north west,font=\small\bfseries,text=ugray] at (0,6.15) {Fixed subspace \textmd{(prior work)}};
+    \draw[urule,line width=1.5pt] (0.2,0) -- (\W-0.2,0);
+    \foreach \c/\a in {1.2/0.9,2.9/1.9,4.6/1.2,6.3/-0.8,8.0/0.5,9.7/2.2,11.4/1.4,13.1/0.3}{
+      \fill[ugray!25,opacity=0.8,domain=\c-2.2:\c+2.2,samples=40,smooth]
+        plot (\x,{\a*g(\x,\c)+1.8}) -- (\c+2.2,1.8) -- (\c-2.2,1.8) -- cycle;
+      \draw[ugray,line width=1.2pt] (\c,-0.25) -- (\c,0.25);
+      \draw[vup,ugray] (\c,{1.8+\a}) -- ++(0,{(\a>0?0.75:-0.75)});
+      \draw[vup,ugray] (\c,{1.8+\a}) -- ++(0,{(\a>0?-0.75:0.75)});
+    }
+    \draw[uink,line width=2.4pt,domain=0.2:\W-0.2,samples=140,smooth] plot (\x,{1.8+0.9*g(\x,1.2)+1.9*g(\x,2.9)+1.2*g(\x,4.6)-0.8*g(\x,6.3)+0.5*g(\x,8.0)+2.2*g(\x,9.7)+1.4*g(\x,11.4)+0.3*g(\x,13.1)});
+    \end{scope}
+    \node[font=\footnotesize,text=ugray,anchor=north] at (\W/2,-0.3) {fixed grid: only $\alpha$ moves};
+  \end{scope}
+  % ---------------- right panel ----------------
+  \begin{scope}[xshift=15.6cm]
+    \path (-0.3,-1.55) rectangle (\W+0.3,6.3);
+    \node[anchor=north west,font=\small\bfseries,text=umaroon] at (0,6.15) {Sparse manifold $\M^m$ \textmd{(L0MO)}};
+    \draw[urule,line width=1.5pt] (0.2,0) -- (\W-0.2,0);
+    \foreach \c/\a in {3.1/2.3,7.4/-1.1,10.6/2.0}{
+      \fill[umaroon!22,domain=\c-2.2:\c+2.2,samples=40,smooth]
+        plot (\x,{\a*g(\x,\c)+1.8}) -- (\c+2.2,1.8) -- (\c-2.2,1.8) -- cycle;
+      \draw[umaroon!45,dashed,line width=1pt] (\c,0) -- (\c,1.8);
+      \draw[hlr,uorange] (\c-1.1,0) -- (\c+1.1,0);
+      \fill[uyellow,draw=uorange,line width=1.2pt] (\c,0) circle (0.26);
+      \draw[vup,umaroon] (\c,{1.8+\a}) -- ++(0,{(\a>0?0.85:-0.85)});
+      \draw[vup,umaroon] (\c,{1.8+\a}) -- ++(0,{(\a>0?-0.85:0.85)});
+    }
+    \draw[umaroon,line width=2.8pt,domain=0.2:\W-0.2,samples=140,smooth] plot (\x,{1.8+2.3*g(\x,3.1)-1.1*g(\x,7.4)+2.0*g(\x,10.6)});
+    \node[font=\footnotesize,text=umaroon,anchor=north] at (\W/2,-0.3) {few atoms: $\alpha$ \emph{and} $x$ move};
+  \end{scope}
+\end{tikzpicture}}
+
+% Nested strata {0} ⊂ M^1 ⊂ M^2 ⊂ M^3, ray-traced by figures/make_strata_fig.py; legend icons are each stratum rendered alone.
+\newcommand{\NestIcon}[2]{\makebox[1.9cm]{\raisebox{-0.5\height}{\includegraphics[width=#2cm]{figures/strata_3d_#1.png}}}}
+\newcommand{\NestFig}{%
+\raisebox{-0.5\height}{\includegraphics[width=9cm]{figures/strata_3d.png}}\hspace{0.5cm}%
+{\renewcommand{\arraystretch}{1}%
+\begin{tabular}{@{}c@{\hspace{0.25cm}}l@{}}
+  \NestIcon{m0}{0.45} & $\M^0$ \textcolor{ugray}{\small $=\{0\}$} \\[0.5cm]
+  \NestIcon{m1}{1.8} & $\M^1$ \textcolor{ugray}{\small $\le$1 atom} \\[0.5cm]
+  \NestIcon{m2}{1.8} & $\M^2$ \textcolor{ugray}{\small $\le$2 atoms} \\[0.5cm]
+  \NestIcon{m3}{1.3} & $\M^3$ \textcolor{ugray}{\small $\le$3 atoms} \\[0.1cm]
+  \textcolor{ugray}{$\vdots$} &
+\end{tabular}}}
+
+% Three columns: background, method, experiments.
+% ---------- small building blocks ----------
+\newcommand{\lead}[1]{{\color{umaroon}\bfseries #1}\ }
+\definecolor{mkundu}{HTML}{D99A00}\definecolor{mvien}{HTML}{4F8A9B}
+\definecolor{mshilton}{HTML}{8E959A}\definecolor{mvellanki}{HTML}{8C7BC0}
+% related-work name cell; #1 = the method's colour in the result curves
+\newcommand{\rwname}[3]{\tikz[baseline=-0.6ex]\draw[#1,line width=5pt,line cap=round] (0,0) -- (0.6,0);\,\textcolor{#1}{\bfseries #2}\,{\color{ugray}\small #3}}
+% BO loop: GP posterior and EI come from figures/make_bo_cartoon.py
+\input{figures/bo_cartoon}
+\newcommand{\BOpanel}[2]{%
+  \path (#1,0) rectangle +(9.2,5.6);
+  \node[anchor=north west,text=umaroon,font=\bfseries] at (#1+0.3,5.45) {#2};}
+\newcommand{\BOLoopFig}{%
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small,>={Stealth[length=9pt]}]
+  \BOpanel{0}{GP surrogate}\BOpanel{10.6}{Acquisition}\BOpanel{21.2}{Evaluate $f(u_t)$}
+  % surrogate: posterior band and mean through the observations
+  \begin{scope}[shift={(0.6,0.55)}]
+    \fill[umaroon!16] plot coordinates {\BOupper} -- plot coordinates {\BOlowerrev} -- cycle;
+    \draw[umaroon,line width=2.4pt,line join=round] plot coordinates {\BOmean};
+    \draw[urule,line width=1.2pt] (0,0) -- (8,0);
+    \draw[ugray,densely dashed,line width=0.9pt] (\BOnextx,0) -- (\BOnextx,3.6);
+    \foreach \x/\y in \BOobs \fill[uink] (\x,\y) circle (0.15);
+  \end{scope}
+  % acquisition: expected improvement, its maximizer is the next input
+  \begin{scope}[shift={(11.2,0.55)}]
+    \fill[umaroon!10] plot coordinates {\BOei} -- (8,0) -- (0,0) -- cycle;
+    \draw[umaroon,line width=2.4pt,line join=round] plot coordinates {\BOei};
+    \draw[urule,line width=1.2pt] (0,0) -- (8,0);
+    \draw[ugray,densely dashed,line width=0.9pt] (\BOnextx,0) -- (\BOnextx,\BOeipeak);
+    \fill[uyellow,draw=uorange,line width=1.2pt] (\BOnextx,\BOeipeak) circle (0.2);
+    \node[below,text=uink,inner sep=1pt] at (\BOnextx,-0.08) {$u_t$};
+  \end{scope}
+  % evaluation: the chosen function goes into the black box, a number comes out
+  \begin{scope}[shift={(21.8,0.55)}]
+    \draw[urule,line width=1.2pt] (0,1.0) -- (2.9,1.0);
+    \draw[umaroon,line width=2.4pt,domain=0:2.9,samples=60,smooth] plot (\x,{2.1+0.55*sin(170*\x)+0.3*sin(370*\x+40)});
+    \node[text=uink] at (1.45,0.45) {$u_t$};
+    \draw[->,ugray,line width=1.4pt] (3.1,2.1) -- (3.9,2.1);
+    \node[fill=uink,text=white,rounded corners=4pt,minimum size=1.4cm] at (4.75,2.1) {$f$};
+    \node[text=ugray,font=\footnotesize] at (4.75,0.45) {black box};
+    \draw[->,ugray,line width=1.4pt] (5.6,2.1) -- (6.4,2.1);
+    \node[text=uink] at (7.1,2.1) {$y_t$};
+  \end{scope}
+  \node[text=ugray,font=\Large] at (9.9,2.8) {$\to$};
+  \node[text=ugray,font=\Large] at (20.5,2.8) {$\to$};
+  % repeat with the new observation
+  \draw[->,umaroon,line width=1.6pt,rounded corners=8pt] (28.9,2.2) -- (28.9,-0.35)
+     -- node[below,text=ugray] {add $(u_t,y_t)$, refit, repeat} (4.6,-0.35) -- (4.6,0.45);
+\end{tikzpicture}}
+
+% a vector is a function sampled at d points
+\newcommand{\VecFunFig}{%
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+  % vectors: lists of numbers
+  \path (0,0) rectangle (14,6.4);
+  \node[anchor=north west,text=ugray] at (0.3,6.25) {\bfseries each $u$ is a vector};
+  \foreach \x/\i/\a/\b/\c in {2.0/1/0.3/-1.2/0.7,5.8/2/-0.8/0.4/1.1,9.6/3/1.5/-0.6/-0.1} {
+    \node[text=uink] at (\x,4.3) {$u_{\i}$};
+    \node[text=uink,font=\scriptsize,inner sep=0pt] at (\x,2.0) {$\left(\begin{array}{@{}r@{}}\a\\[-0.25em] \b\\[-0.4em] \vdots\\[-0.1em] \c\end{array}\right)$};}
+  \node[text=ugray,font=\Large] at (12.6,2.0) {$\cdots$};
+  % functions
+  \begin{scope}[xshift=15.4cm]
+  \path (0,0) rectangle (14,6.4);
+  \node[anchor=north west,text=umaroon] at (0.3,6.25) {\bfseries each $u$ is a function};
+  \foreach \x/\i/\fa/\fb/\ph in {0.6/1/170/380/20,4.4/2/110/290/140,8.2/3/230/450/260} {
+    \begin{scope}[xshift=\x cm]
+      \node[text=uink] at (1.4,4.3) {$u_{\i}$};
+      \draw[urule,line width=1.2pt] (0,0.8) -- (2.8,0.8) node[above left,text=ugray,font=\scriptsize,inner sep=1pt] {$\D$};
+      \draw[umaroon,line width=2.4pt,line cap=round,domain=0:2.8,samples=50,smooth]
+        plot (\x,{2.2+0.55*sin(\fa*\x+\ph)+0.3*sin(\fb*\x+2*\ph)});
+    \end{scope}}
+  \node[text=umaroon,font=\Large] at (12.6,2.2) {$\cdots$};
+  \end{scope}
+  \node[text=ugray,font=\Large] at (14.7,3.2) {$\to$};
+\end{tikzpicture}}
+
+% =================== column 1: background ===================
+\newcommand{\EOne}{%
+\postersection{Functional Bayesian Optimization}
+We want to minimize a black box $f$ that is \textbf{expensive} to evaluate, \textbf{noisy}, and gives \textbf{no gradients}:
+\begin{eqbox}
+$\displaystyle \min_{u} f(u)$
+\end{eqbox}
+\textbf{Bayesian optimization} (BO) fits a GP surrogate to the evaluations so far and evaluates next where an acquisition function is highest:\par\vspace{0.4em}
+\noindent\resizebox{\linewidth}{!}{\BOLoopFig}\par\vspace{0.35em}
+In our setting the input $u$ is not a vector but a \textbf{function}, such as a trajectory, a controller or a shape:\par\vspace{0.4em}
+\noindent\resizebox{\linewidth}{!}{\VecFunFig}
+A stationary kernel $\kappa(d)$, e.g.\ Mat\'ern, needs only a distance $d(u,u')$ between inputs. So: \textbf{which distance between functions?}
+}
+% a function in the RKHS: weighted kernel atoms (dashed) summed into u (maroon)
+\newcommand{\AtomFig}{%
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small,declare function={g(\x,\c)=exp(-((\x-\c)/1.0)^2);}]
+  \draw[urule,line width=1.2pt] (0.5,2.2) -- (14.5,2.2);
+  \foreach \c/\a/\i in {3.5/3.0/1,7/-1.5/2,10.8/2.2/3} {
+    \draw[ugray,line width=1.4pt,densely dashed,domain=\c-2.6:\c+2.6,samples=50,smooth] plot (\x,{2.2+\a*g(\x,\c)});
+    \draw[ugray,line width=1pt] (\c,2.2) -- (\c,0.75);
+    \node[text=uink,inner sep=1pt] at (\c,0.45) {$x_{\i}$};}
+  \draw[umaroon,line width=2.6pt,line cap=round,domain=0.8:14,samples=120,smooth]
+    plot (\x,{2.2+3.0*g(\x,3.5)-1.5*g(\x,7)+2.2*g(\x,10.8)});
+  \draw[ugray,line width=1.4pt,densely dashed] (15.3,4.0) -- (16.5,4.0) node[right,text=ugray] {atoms $k(\cdot,x_i)$};
+  \draw[umaroon,line width=2.6pt] (15.3,2.6) -- (16.5,2.6) node[right,text=umaroon] {$u=\sum_i\alpha_i\,k(\cdot,x_i)$};
+\end{tikzpicture}}
+\newcommand{\EThree}{%
+\postersection{RKHS and Functional Distance}
+We need a \textbf{space of functions} \emph{and} a \textbf{distance} on it. A kernel $k$ on $\D$, e.g.\ $k(x,x')=e^{-\norm{x-x'}^2/2\ell^2}$, gives one \textbf{atom} $k(\cdot,x)$ per point. Their weighted sums, and limits of them, form its \textbf{RKHS} $\Hs$:\par\vspace{0.4em}
+\noindent\resizebox{\linewidth}{!}{\AtomFig}\par\vspace{0.3em}
+$\Hs$ is a Hilbert space of functions as smooth as $k$, where evaluation is an inner product: $u(x)=\langle u,k(\cdot,x)\rangle_{\Hs}$ (\textbf{reproducing property}).\par On atoms this \textbf{inner product} is closed-form:
+\begin{eqbox}
+$\displaystyle \begin{gathered}\langle u,u'\rangle_{\Hs}=\alpha^{\top}K_{xx'}\,\alpha',\qquad (K_{xx'})_{ij}=k(x_i,x'_j)\\ \norm{u-u'}_{\Hs}^2=\langle u,u\rangle_{\Hs}+\langle u',u'\rangle_{\Hs}-2\langle u,u'\rangle_{\Hs}\end{gathered}$
+\end{eqbox}
+This distance $d=\norm{u-u'}_{\Hs}$ feeds the GP kernel $\kappa(d)$.
+}
+\newcommand{\EFour}{%
+\postersection{Related Work: Fixed Subspaces}
+Prior work searches a fixed \textbf{linear subspace} of functions; the methods differ in how they choose it:\par\vspace{0.6em}
+{\setlength{\parskip}{0.45em}\newcommand{\rwline}[2]{\noindent\makebox[0.24\linewidth][l]{##1}##2\par}%
+\rwline{\rwname{mkundu}{Kundu}{'25}}{span of $K$ random functions, drawn once}
+\rwline{\rwname{mvellanki}{Vellanki}{'19}}{Bernstein polynomials, 1-D only}
+\rwline{\rwname{mshilton}{Shilton}{'20}}{$u_0+{}$random directions, redrawn each step}
+\rwline{\rwname{mvien}{Vien}{'18}}{span of observed atoms, cost $\propto v^2N^2$}
+\vspace{0.4em}{\color{urule}\hrule height 1pt}\vspace{0.5em}
+\noindent{\color{umaroon}\textbf{L0MO}: $\M^m$ is not a subspace, the atoms move.}\par}
+}
+
+% =================== column 2: method ===================
+\newcommand{\EFive}{%
+\postersection{Sparse Manifolds in the RKHS}
+Instead of a fixed subspace, we search functions made of \textbf{few kernel atoms}. Both the weights and the locations of the atoms move, and the number of atoms $m$ can \textbf{grow during the run}.\par\vspace{0.6em}
+\noindent\resizebox{\linewidth}{!}{\LzeroFig}
+The $\ell^0$ ``norm'' counts the atoms needed to write $u$, and $\M^m$ collects all functions with at most $m$ atoms:
+\begin{eqbox}
+$\displaystyle \begin{gathered}\norm{u}_0=\min\Big\{m : u=\sum_{i=1}^{m}\alpha_i k(\cdot,x_i)\Big\}\\ \M^m=\{u:\norm{u}_0\le m\}\end{gathered}$
+\end{eqbox}
+{\centering\resizebox{0.82\linewidth}{!}{\NestFig}\par}\vspace{-0.8em}
+$\M^m$ is not a subspace: the sum of two $m$-atom functions can need $2m$~atoms. It is a \textbf{stratified set} of smooth layers $\{\norm{u}_0=j\}$ that \textbf{nest} inside each other, and their union is dense in $\Hs$.
+}
+\newcommand{\ESix}{%
+\postersection{Gradient Ascent on the Manifold}
+We parametrize $\M^m$ by the atom weights and locations $w=(\alpha,x)$. The map $\phi$ turns maximizing the acquisition $\acq$ into a \textbf{vector problem}:
+\begin{eqbox}
+$\displaystyle \max_{w}\ \acq\big(\phi(w)\big),\qquad \phi(\alpha,x)=\sum_{i=1}^{m}\alpha_i\,k(\cdot,x_i)$
+\end{eqbox}
+\lead{Surrogate.} The GP compares functions, $\norm{\phi(w)-\phi(w')}_{\Hs}$, not parameters $w$, so reparametrizing $u$ never changes the prediction.\par\vspace{0.9em}
+\lead{Steps.} Vien et al.\ step in $\Hs$ along the Fr\'echet derivative of $\acq$:
+\begin{eqbox}
+$\displaystyle u_{t+1}=\arg\max_{\norm{v-u_t}_{\Hs}\le\varepsilon}\ \acq(u_t)+D\acq(u_t)[v-u_t]$
+\end{eqbox}
+Seen through $\phi$, the same step is Riemannian gradient ascent on $w$ under the \textbf{pullback metric} $G$:
+\begin{eqbox}
+$\displaystyle \begin{gathered}G_{ij}(w)=\inner{\partial_i\phi_w}{\partial_j\phi_w}_{\Hs}\\ w_{t+1}=w_t+\lambda\,G^{+}\nabla_w\acq\big(\phi(w_t)\big)\end{gathered}$
+\end{eqbox}
+$G$ is a cross-derivative of $\inner{\phi(v)}{\phi(v')}_{\Hs}$: autodiff computes it for any $\phi$.\par\vspace{0.9em}
+\lead{Growing $m$.} The search space can change dimension at every iteration: adding an atom just extends $w$. As $m\to\infty$ the approximation error $\min_{u\in\M^m}\norm{u^\star-u}_{\Hs}$ shrinks to zero, since $\bigcup_m\M^m$ is dense in $\Hs$.
+}
+
+% =================== column 3: experiments ===================
+% ridge pipeline: u -> d probes -> squash into the box -> classic benchmark
+\newcommand{\RidgeFig}{\begin{tikzpicture}[x=\linewidth/23.4,y=1.5cm,
+    lab/.style={font=\normalsize,align=center,text=ugray,anchor=north},
+    arr/.style={-{Stealth[length=10pt]},line width=2pt,uink}]
+  % candidate u with two probes w_1, w_2
+  \draw[urule,line width=1pt] (0,0) -- (4.4,0);
+  \draw[ugray,dashed,line width=1.6pt,domain=0:4.4,samples=80] plot (\x,{0.8*sin(deg(2.0*\x))});
+  \draw[uorange,dashed,line width=1.6pt,domain=0:4.4,samples=80] plot (\x,{0.7*cos(deg(1.2*\x+0.5))});
+  \draw[umaroon,line width=3pt,domain=0:4.4,samples=120] plot (\x,{1.1*exp(-(\x-1.2)^2/0.2)-0.8*exp(-(\x-3.1)^2/0.3)});
+  \node[text=umaroon,font=\large,right] at (1.4,1.05) {$u$};
+  \node[text=ugray,font=\normalsize,right] at (4.4,0.75) {$w_1$};
+  \node[text=uorange,font=\normalsize,right] at (4.4,-0.55) {$w_2$};
+  % u -> z = L[u] -> y
+  \draw[arr] (5.9,0) -- node[above=2pt,font=\normalsize]{$\int w_i\,u$} (10.6,0);
+  \node[lab] at (8.25,-0.15) {linear in $u$,\\$d$ smooth probes};
+  \node[font=\large] at (12.4,0) {$L[u]\in\mathbb{R}^d$};
+  \draw[arr] (14.3,0) -- node[above=2pt,font=\normalsize]{$\bar f$} (20.6,0);
+  \node[lab] at (17.45,-0.15) {classic\\benchmark};
+  \node[font=\Large,text=umaroon] at (21.8,0) {$y$};
+\end{tikzpicture}}
+\newcommand{\ENine}{%
+\postersection{Synthetic Benchmarks}
+We extend the concept of \textbf{ridge function}, $g(x)=\bar f(Ax)$, to lift traditional benchmarks into a functional form, $f(u)=\bar f\big(L[u]\big)$ with $L_i[u]=\int w_i\,u$. As $L:\Hs\to\mathbb{R}^d$ is a \textbf{linear operator}, $f$ varies along only $d$ directions of $\Hs$ and is flat along the null space of $L$:\par\vspace{0.6em}
+\noindent\RidgeFig\par\vspace{1.4em}
+For $\bar f$ we port all 48 test functions of the \textbf{Virtual Library} to JAX:\par\vspace{0.5em}
+\includegraphics[width=\linewidth]{vlse_mosaic_maroon.png}\par\vspace{1.4em}
+The probes $w_i$ are random smooth trigonometric polynomials. We run the five benchmarks in \textcolor{umaroon}{\textbf{maroon}}, of dimension $d=1\ldots5$ (best value so far, lower is better; median and 95\% CI):\par\vspace{1.0em}
+\includegraphics[width=\linewidth]{results_ridges.pdf}\par\vspace{0.3em}
+}
+% task card: thumbnail, bold name, grey caption; #1 = card width as a fraction of \linewidth
+\newcommand{\thumb}[1]{\includegraphics[height=3.8cm,width=0.9\linewidth,keepaspectratio]{#1}}
+\newcommand{\taskcard}[4]{\begin{minipage}[t]{#1\linewidth}\centering
+  #2\par\vspace{0.2em}
+  {\small\bfseries #3\par}{\small\color{ugray}#4\par}\end{minipage}}
+% pinwheel: the arm (joint angle u(t)) swings down and flips the bar from pointing left to the goal on the right
+\newcommand{\pinthumb}{\begin{tikzpicture}[x=1cm,y=1cm,
+    link/.style={line width=9pt,line cap=round},
+    joint/.style={fill=white,draw=uink,line width=1.2pt}]
+  \def\Lone{2.5}\def\Ltwo{2.0}
+  % fixed mounts: arm base and pinwheel pivot
+  \fill[ugray!60,rounded corners=2pt] (-0.7,-0.75) rectangle (0.7,-0.25);
+  \fill[ugray!60] (6,0) -- (5.55,-0.75) -- (6.45,-0.75) -- cycle;
+  % goal: bar pointing right
+  \draw[ugray,dashed,line width=3.5pt] (6,0) -- (8.5,0);
+  \node[star,star points=5,star point ratio=2.3,fill=uyellow,draw=uorange,line width=1.2pt,inner sep=4pt] at (8.5,0) {};
+  % turn direction
+  \draw[uorange,line width=3.5pt,-{Stealth[length=11pt]}] (6,0) ++(205:1.45) arc (205:335:1.45);
+  % bar now: pointing left, in the arm's way
+  \draw[uink,line width=10pt,line cap=round] (6,0) -- (3.5,0);
+  \fill[joint] (6,0) circle (0.2);
+  % arm: earlier poses faded, current pose solid
+  \foreach \qa/\qb/\op in {72/-10/0.22,40/-10/0.45,6/-10/1}{
+    \begin{scope}[opacity=\op]
+      \draw[link,umaroon] (0,0) -- (\qa:\Lone) -- ++(\qa+\qb:\Ltwo);
+      \fill[joint] (\qa:\Lone) circle (0.16);
+    \end{scope}}
+  \fill[uink] (0,0) circle (0.26);
+  % controlled joint angle
+  \draw[umaroon,line width=2pt,-{Stealth[length=8pt]}] (68:1.3) arc (68:14:1.3);
+  \node[text=umaroon,font=\Large] at (-0.6,1.5) {$u(t)$};
+\end{tikzpicture}}
+% brachistochrone thumbnail without its tiny "cycloid" label
+\newcommand{\brachthumb}{\begin{tikzpicture}
+  \node[inner sep=0pt,anchor=south west] (b) {\includegraphics[height=3.0cm]{brachistochrone_race.pdf}};
+  \fill[white] (b.south west) rectangle ([xshift=1.5cm,yshift=0.5cm]b.south west);
+  % a bad track below the cycloid: dives too deep, then climbs to the goal (bp coordinates of the pdf)
+  \begin{scope}[x=3cm/135.8596,y=3cm/135.8596]
+    \draw[ugray,line width=1.3pt,dash pattern=on 6pt off 2.5pt on 1pt off 2.5pt,line cap=round]
+      (10.57,128.93) .. controls (11,30) and (95,-12) .. (193.19,19.36);
+  \end{scope}
+\end{tikzpicture}}
+\newcommand{\ETen}{%
+\postersection{Real World Tasks}
+Here $u$ is a controller, a trajectory, an activation or a shape. Pinwheel and Hopper make and break \textbf{contact}, so $f$ is discontinuous in $u$.\par\vspace{0.8em}
+\noindent\taskcard{0.2}{\thumb{pendulum_gym.png}}{Pendulum}{Torque $u(\theta,\dot\theta)$;\\ swing up.}%
+\taskcard{0.2}{\resizebox{!}{3.8cm}{\pinthumb}}{Pinwheel}{Arm path $u(t)$;\\ turn the wheel.}%
+\taskcard{0.2}{\thumb{hopper_2d.pdf}}{Hopper}{Joint paths $u(t)$;\\ jump high.}%
+\taskcard{0.2}{\includegraphics[height=3.8cm,width=0.9\linewidth,keepaspectratio,trim=0 41bp 0 0,clip]{mlp_activation.pdf}}{MNIST}{$\sigma=\mathrm{ReLU}+u$;\\ test error (\%).}%
+\taskcard{0.2}{\resizebox{!}{3.8cm}{\brachthumb}}{Brachistochrone}{Track $y(x)$;\\ descent time (s).}\par\vspace{0.7em}
+\includegraphics[width=\linewidth]{results_real.pdf}\par\vspace{0.8em}
+\includegraphics[width=\linewidth]{results_solutions.pdf}\par\vspace{0.2em}
+{\small\color{ugray}\raggedright\begin{minipage}[t]{0.48\linewidth}\raggedright Best track of each run (faint) and their mean: L0MO recovers the \textbf{cycloid}.\end{minipage}\hfill\begin{minipage}[t]{0.48\linewidth}\raggedright The learned activation is smooth and \textbf{dips below zero}, like Swish, unlike ReLU.\end{minipage}\par}
+}
+
+\begin{document}
+\begin{frame}[t,fragile]
+\begin{tikzpicture}[remember picture,overlay]
+\fill[umaroon] (current page.north west) rectangle ([xshift=\sidew]current page.south west);
+\fill[uyellow] ([xshift=\sidew]current page.north west) rectangle ([xshift=\sidew+0.7cm]current page.south west);
+\fill[umaroon] (current page.north west) rectangle ([yshift=-1.3cm]current page.north east);
+\fill[umaroon] (current page.south west) rectangle ([yshift=1.3cm]current page.south east);
+\fill[umaroon] (current page.north east) rectangle ([xshift=-1.3cm]current page.south east);
+\end{tikzpicture}%
+% ======================= sidebar =======================
+\hspace*{2.3cm}%
+\begin{minipage}[t][\dimexpr\paperheight-5.4cm\relax][t]{\dimexpr\sidew-4.4cm\relax}
+\vspace{1.0cm}\color{white}\raggedright
+% "Sydney 2026" as a third wordmark line: right-aligned with the logo's text, same cap height and line pitch
+\newlength{\nipsw}\setlength{\nipsw}{0.72\linewidth}
+\begin{tikzpicture}
+  \node[anchor=south west,inner sep=0pt] (nips) {\includegraphics[width=\nipsw]{neurips-logo-white.pdf}};
+  \node[anchor=base east,inner sep=0pt,text=white,font=\sffamily\fontsize{0.0715\nipsw}{0.0715\nipsw}\selectfont]
+    at ([xshift=0.9823\nipsw,yshift=0.0908\nipsw]nips.south west) {SYDNEY 2026};
+\end{tikzpicture}\par\vspace{1.6em}
+\includegraphics[width=\linewidth]{umass-lockup-white.pdf}\par\vspace{1.4em}\vfill
+
+% title scaled so its longest line spans the sidebar
+\resizebox{\linewidth}{!}{\bfseries\fontsize{84}{96}\selectfont\begin{tabular}{@{}l@{}}
+  Bayesian\\ Optimization\\ on Function\\ Spaces via\\ Sparse RKHS\\ Manifolds
+\end{tabular}}\par
+\vspace{0.8em}{\color{uyellow}\rule{6cm}{0.4cm}}\par\vspace{1.0em}
+{\large {\bfseries Davide Sartor}\hspace{1.2em}Meghan E.\ Huber\par}
+{\large Donghyun Kim\hspace{1.2em}Nathan Wycoff\par}
+\vspace{0.4em}{\color{white!80!umaroon}\normalsize University of Massachusetts Amherst\par contact us at dsartor@umass.edu\par}\vfill
+\vspace{1.6em}
+\begin{tcolorbox}[enhanced, colback=umaroon, colframe=umaroon, boxrule=0pt, arc=0pt, coltext=white,
+  borderline west={0.35cm}{0pt}{uyellow}, left=1.1cm, right=0pt, top=0pt, bottom=0pt, boxsep=0pt]
+{\color{uyellow}\bfseries\large TL;DR\par}\vspace{0.3em}
+\newcommand{\tldr}[1]{{\color{uyellow}\bfseries #1}\par}
+{\raggedright\large
+\tldr{Problem:}
+Optimize an expensive black box whose input is a \emph{function}.\par\vspace{0.5em}
+\tldr{What others do:}
+Search a fixed linear subspace: tractable but limited.\par\vspace{0.5em}
+\tldr{What we do:}
+Search low-dimensional sparse RKHS manifolds, where atom weights \emph{and} locations move.\par}
+\end{tcolorbox}
+\vspace{1.0em}
+\vfill
+% ---- QR codes: code + paper ----
+\newlength{\qrs}\setlength{\qrs}{\dimexpr0.47\linewidth-0.5cm\relax}
+\newlength{\qri}\setlength{\qri}{0.28\qrs}
+% QR code on a white card with its destination's mark on top; #3 = mark height
+% (arXiv's in step with ARXIV_HEIGHT in make_qrs.py)
+\newcommand{\qrlogo}[3]{\begin{tikzpicture}
+  \node[inner sep=0.25cm,fill=white,rounded corners=10pt] (q) {\includegraphics[height=\qrs]{#2}};
+  \node[inner sep=0pt] at (q) {\includegraphics[height=#3]{#1}};
+\end{tikzpicture}}
+\begin{minipage}[t]{0.47\linewidth}\centering
+\qrlogo{github-mark-halo.pdf}{qr-code.pdf}{\qri}\par\vspace{0.5em}
+{\color{uyellow}\bfseries\normalsize Code}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.47\linewidth}\centering
+\qrlogo{arxiv-mark.pdf}{qr-arxiv.pdf}{1.1\qri}\par\vspace{0.5em}
+{\color{uyellow}\bfseries\normalsize Paper}
+\end{minipage}\par\vspace{-1.5cm}
+\end{minipage}%
+\hspace{5.5cm}%
+% ======================= body =======================
+\begin{minipage}[t]{\dimexpr\paperwidth-\sidew-7cm\relax}
+\vspace{2.6cm}
+\newlength{\colh}\setlength{\colh}{\dimexpr\paperheight-6.6cm\relax}
+\begin{columns}[t,totalwidth=\linewidth]
+% ---------------- background ----------------
+\begin{column}{0.3\linewidth}\begin{minipage}[t][\colh][t]{\linewidth}\raggedright
+\EOne\vfill\EThree\vfill\EFour
+\end{minipage}\end{column}
+% ---------------- method ----------------
+\begin{column}{0.33\linewidth}\begin{minipage}[t][\colh][t]{\linewidth}\raggedright
+\EFive\vfill\ESix
+\end{minipage}\end{column}
+% ---------------- experiments ----------------
+\begin{column}{0.335\linewidth}\begin{minipage}[t][\colh][t]{\linewidth}\raggedright
+\ENine\vfill\ETen
+\end{minipage}\end{column}
+\end{columns}
+\end{minipage}
+\end{frame}
+\end{document}

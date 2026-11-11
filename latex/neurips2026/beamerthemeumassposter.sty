@@ -1,0 +1,45 @@
+% Beamerposter theme for the L0MO NeurIPS 2026 poster: UMass colours, Nimbus Sans.
+\ProvidesPackage{beamerthemeumassposter}
+
+\RequirePackage{tikz}
+\RequirePackage[most]{tcolorbox}
+\RequirePackage{fontspec}
+\RequirePackage{unicode-math}
+\usetikzlibrary{arrows.meta,shapes.geometric}
+
+% ---------- colours (UMass brand) ----------
+\definecolor{umaroon}{HTML}{840028}
+\definecolor{uink}{HTML}{212721}
+\definecolor{ugray}{HTML}{505759}
+\definecolor{ulight}{HTML}{F2F3F3}
+\definecolor{urule}{HTML}{D6D9DA}
+\definecolor{utintline}{HTML}{E7C3CD}
+\definecolor{uorange}{HTML}{C25E00}  % darker than brand orange for text contrast
+\definecolor{uyellow}{HTML}{FFC72C}
+
+% ---------- fonts (stock TeX install) ----------
+\defaultfontfeatures[NimbusSans]{Path=/usr/share/fonts/opentype/urw-base35/, Extension=.otf,
+  UprightFont=*-Regular, BoldFont=*-Bold, ItalicFont=*-Italic, BoldItalicFont=*-BoldItalic}
+\setsansfont{NimbusSans}
+\setmainfont{NimbusSans}
+\setmathfont{Latin Modern Math}[BoldFont={Latin Modern Math}]
+\usefonttheme{professionalfonts}
+
+% ---------- beamer basics ----------
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=uink,bg=white}
+\setbeamercolor{structure}{fg=umaroon}
+
+% ---------- section heading: maroon title over a soft underline ----------
+\newcommand{\postersection}[1]{%
+  \par\noindent{\color{umaroon}\bfseries\Large #1}\par\vspace{0.25em}%
+  {\color{utintline}\rule{\linewidth}{5pt}}\par\vspace{0.35em}}
+
+% ---------- equation box ----------
+\newtcolorbox{eqbox}[1][]{enhanced, colback=ulight, colframe=ulight,
+  boxrule=0pt, arc=12pt, left=0.6em, right=0.6em, top=0.35em, bottom=0.35em,
+  halign=center, before skip=0.5em, after skip=0.6em, #1}
+
+% no hyphenation anywhere on the poster; compact display math at poster scale
+\AtBeginDocument{\hyphenpenalty=10000\exhyphenpenalty=10000\uchyph=0}
+\AtBeginDocument{\thickmuskip=3.5mu plus 2mu minus 1mu \medmuskip=2.5mu plus 1.5mu minus 1mu}
