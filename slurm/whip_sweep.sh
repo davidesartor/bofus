@@ -20,4 +20,4 @@ case $((SLURM_ARRAY_TASK_ID / 7 % 3)) in
   2) M=4 ;;
 esac
 uv run scripts/run.py --target_fn $TASK --profile matern52 --seed $SEED \
-  --m $M --initial_acquisitions 4 --budget 256 --fixed_m --log_objective --results_dir results/icra --verbose
+  --m $M --initial_acquisitions 4 --budget 256 --fixed_m --log_objective --results_dir papers/icra2026/results --verbose

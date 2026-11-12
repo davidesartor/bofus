@@ -183,7 +183,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--log_objective", action="store_true", help="Fit the GP on log(y + 1e-2)."
     )
-    parser.add_argument("--results_dir", default="results/icra")
+    parser.add_argument("--results_dir", default="papers/icra2026/results")
     args = parser.parse_args()
 
     target_fn = target_fns[args.target_fn]()

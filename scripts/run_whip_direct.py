@@ -52,7 +52,7 @@ if __name__ == "__main__":
     parser.add_argument("--maxeval", type=int, default=600)
     parser.add_argument("--stopval", type=float, default=1e-5)
     parser.add_argument("--verbose", action="store_true")
-    parser.add_argument("--results_dir", default="results/icra")
+    parser.add_argument("--results_dir", default="papers/icra2026/results")
     args = parser.parse_args()
 
     name = "whip2d" if args.planar else f"whip3d_{args.target}"

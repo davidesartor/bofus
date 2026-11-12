@@ -12,4 +12,4 @@
 # the paper's DIRECT-L baseline (deterministic, so one run per target); task 0 is the planar model
 cd "$SLURM_SUBMIT_DIR"
 if [ "$SLURM_ARRAY_TASK_ID" -eq 0 ]; then TASK="--planar"; else TASK="--target $SLURM_ARRAY_TASK_ID"; fi
-uv run scripts/run_whip_direct.py $TASK --results_dir results/icra --verbose
+uv run scripts/run_whip_direct.py $TASK --results_dir papers/icra2026/results --verbose

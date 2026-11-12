@@ -35,8 +35,8 @@ def reference_payload(name: str, rows: list[dict]) -> dict:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--results_dir", default="results/paper_sparsity")
-    parser.add_argument("--out", default="results/paper_sparsity/sparsity_dashboard.html")
+    parser.add_argument("--results_dir", default="papers/icra2026/results/paper_sparsity")
+    parser.add_argument("--out", default="papers/icra2026/results/paper_sparsity/sparsity_dashboard.html")
     args = parser.parse_args()
     results = Path(args.results_dir)
     rows = json.load(open(results / "fits.json"))

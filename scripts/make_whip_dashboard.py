@@ -118,7 +118,7 @@ def median_running_best(bests: list[np.ndarray]) -> list[float]:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--results_dir", default="results/icra")
+    parser.add_argument("--results_dir", default="papers/icra2026/results")
     parser.add_argument("--method", default="rbf_ei")
     parser.add_argument(
         "--budget", type=int, default=256, help="Acquisitions a finished run has."

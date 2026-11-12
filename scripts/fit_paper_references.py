@@ -101,7 +101,7 @@ if __name__ == "__main__":
     parser.add_argument("--starts", type=int, default=10)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--references", nargs="+", default=[f"whip{i}" for i in range(1, 7)] + ["whip2d"])
-    parser.add_argument("--results_dir", default="results/paper_sparsity")
+    parser.add_argument("--results_dir", default="papers/icra2026/results/paper_sparsity")
     args = parser.parse_args()
     os.makedirs(args.results_dir, exist_ok=True)
 
