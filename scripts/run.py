@@ -85,6 +85,9 @@ def run(
             utils.rescale(x, -rkhs.X_MAX, rkhs.X_MAX),
             utils.rescale(a.squeeze(-1), -acquisition.A_MAX, acquisition.A_MAX),
         )
+        # control targets: the first design point is the zero action (idle), a floor to beat
+        if hasattr(target_fn, "env_id"):
+            fs = fs._replace(a=fs.a.at[0].set(0.0))
         ys = jnp.asarray(
             [
                 target_fn(jax.tree.map(lambda z: z[i], fs), periodic=periodic)
