@@ -27,6 +27,19 @@ HORIZONS = {
     "HumanoidStandup-v5": 600,  # 9 s: getting up takes several seconds
 }
 
+# shorter open-loop episodes for periodic tasks: the m bumps per action span the whole horizon,
+# so a long one leaves too few for a startup phase plus a couple of gait cycles
+OPEN_LOOP_HORIZONS = {
+    "Pendulum-v1": 100,  # 5 s: the swing-up and a short hold
+    "BipedalWalker-v3": 150,  # 3 s: about three strides
+    "BipedalWalkerHardcore-v3": 150,  # 3 s
+    "Swimmer-v5": 100,  # 4 s: one or two strokes
+    "Hopper-v5": 150,  # 1.2 s: about three hops
+    "Walker2d-v5": 200,  # 1.6 s: about two strides
+    "HalfCheetah-v5": 40,  # 2 s: four to six gait periods
+    "Ant-v5": 50,  # 2.5 s: a few gait periods
+}
+
 # observations reduced to joint positions and velocities, dropping contact and inertia terms
 HUMANOID_POSITIONS_VELOCITIES = dict(
     include_cinert_in_observation=False,
@@ -47,11 +60,12 @@ TERMINATION_KWARGS = {
 }
 
 
-def gym_make(env_id: str, **kwargs) -> gym.Env:
+def gym_make(env_id: str, open_loop: bool = False, **kwargs) -> gym.Env:
     """gym.make with the task's horizon, observation and termination settings."""
+    horizon = OPEN_LOOP_HORIZONS.get(env_id) if open_loop else None
     return gym.make(
         env_id,
-        max_episode_steps=HORIZONS[env_id],
+        max_episode_steps=horizon or HORIZONS[env_id],
         **OBSERVATION_KWARGS.get(env_id, {}),
         **TERMINATION_KWARGS.get(env_id, {}),
         **kwargs,
@@ -123,11 +137,11 @@ class VideoRecorder(gym.Wrapper):
         super().close()
 
 
-def make_env(env_id: str, video_dir: str | None) -> gym.Env:
+def make_env(env_id: str, video_dir: str | None, open_loop: bool = False) -> gym.Env:
     """Env, wrapped to record every episode to video_dir when given."""
     if video_dir is None:
-        return gym_make(env_id)
-    env = gym_make(env_id, render_mode="rgb_array")
+        return gym_make(env_id, open_loop)
+    env = gym_make(env_id, open_loop, render_mode="rgb_array")
 
     # gymnasium 1.4 swaps the model's tracking camera for a static free one unless named
     renderer = getattr(env.unwrapped, "mujoco_renderer", None)
@@ -158,6 +172,13 @@ def wrap(theta: float) -> float:
 def squash(u: Float[Array, "k"], low: np.ndarray, high: np.ndarray) -> np.ndarray:
     """Unbounded u tanh-squashed into the box [low, high]."""
     return np.asarray(low + (jnp.tanh(u) + 1) * 0.5 * (high - low), dtype=np.float64)
+
+
+def ramp(v: float, floor: float, lo: float, hi: float = np.inf, ceil: float = np.inf) -> float:
+    """1 on [lo, hi], linear down to 0 at floor and ceil: a healthy range without the cliff."""
+    up = (v - floor) / (lo - floor)
+    down = 1.0 if np.isinf(ceil) else (ceil - v) / (ceil - hi)
+    return float(np.clip(min(up, down), 0.0, 1.0))
 
 
 # Classic Control
@@ -191,7 +212,7 @@ class Pendulum:
         ).T
 
     def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        env = make_env(self.env_id, self.video_dir)
+        env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
         for seed in range(self.n_rollouts):
@@ -227,7 +248,10 @@ class MountainCarContinuous:
     """
 
     def __init__(
-        self, n_rollouts: int = 1, open_loop: bool = False, video_dir: str | None = None
+        self,
+        n_rollouts: int = 1,
+        open_loop: bool = False,
+        video_dir: str | None = None,
     ):
         self.env_id = "MountainCarContinuous-v0"
         self.n_rollouts = n_rollouts
@@ -245,8 +269,10 @@ class MountainCarContinuous:
         ).T
 
     def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        env = make_env(self.env_id, self.video_dir)
+        env = make_env(self.env_id, self.video_dir, self.open_loop)
 
+        track = lambda position: np.array([position, env.unwrapped._height(position)])
+        flag = track(env.unwrapped.goal_position)
         returns = []
         for seed in range(self.n_rollouts):
             obs, _ = env.reset(seed=seed)
@@ -261,9 +287,13 @@ class MountainCarContinuous:
                 obs, reward, terminated, truncated, _ = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
                     break
-                total += float(reward)
+                # action cost only, gym's +100 at the flag is replaced below
+                total += float(reward) - 100 * terminated
                 done = terminated or truncated
                 step += 1
+            # flag bonus shrinking with the final distance to it on the track, zero once there
+            final = track(min(obs[0], env.unwrapped.goal_position))
+            total += 100 - 100 * float(np.linalg.norm(final - flag))
             returns.append(total)
         env.close()
         return -jnp.mean(jnp.array(returns)) / env.spec.max_episode_steps
@@ -307,8 +337,10 @@ class LunarLanderContinuous:
         ).T
 
     def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        env = make_env(self.env_id, self.video_dir)
+        env = make_env(self.env_id, self.video_dir, self.open_loop)
 
+        # gym's shaping potential without the leg contacts: distance, speed and tilt
+        potential = lambda s: -100 * (np.hypot(s[0], s[1]) + np.hypot(s[2], s[3]) + abs(s[4]))
         returns = []
         for seed in range(self.n_rollouts):
             obs, _ = env.reset(seed=seed)
@@ -320,9 +352,15 @@ class LunarLanderContinuous:
                     x = rescale(obs, self.low, self.high)
                 u = f(x, **f_kwargs)
                 action = squash(u, env.action_space.low, env.action_space.high)
+                previous = obs
                 obs, reward, terminated, truncated, _ = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
                     break
+                # no binary leg-contact bonus, no +-100 for crashing or coming to rest
+                if terminated:
+                    reward = potential(obs) - potential(previous)
+                else:
+                    reward -= 10 * (obs[6] + obs[7] - previous[6] - previous[7])
                 total += float(reward)
                 done = terminated or truncated
                 step += 1
@@ -373,7 +411,7 @@ class BipedalWalker:
         ).T
 
     def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        env = make_env(self.env_id, self.video_dir)
+        env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
         for seed in range(self.n_rollouts):
@@ -389,6 +427,9 @@ class BipedalWalker:
                 obs, reward, terminated, truncated, _ = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
                     break
+                # a fall ends the episode, without the -100 cliff
+                if terminated and reward == -100:
+                    reward = 0.0
                 total += float(reward)
                 done = terminated or truncated
                 step += 1
@@ -439,7 +480,7 @@ class BipedalWalkerHardcore:
         ).T
 
     def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        env = make_env(self.env_id, self.video_dir)
+        env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
         for seed in range(self.n_rollouts):
@@ -455,6 +496,9 @@ class BipedalWalkerHardcore:
                 obs, reward, terminated, truncated, _ = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
                     break
+                # a fall ends the episode, without the -100 cliff
+                if terminated and reward == -100:
+                    reward = 0.0
                 total += float(reward)
                 done = terminated or truncated
                 step += 1
@@ -490,14 +534,14 @@ class InvertedPendulum:
         self.low, self.high = np.array(
             [
                 (-1, 1),  # cart position, rail limits
-                (-0.2, 0.2),  # pole angle, the episode ends beyond
+                (-0.2, 0.2),  # pole angle, gym's balanced range
                 (-6, 6),  # cart velocity
                 (-8, 8),  # pole angular velocity
             ]
         ).T
 
     def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        env = make_env(self.env_id, self.video_dir)
+        env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
         for seed in range(self.n_rollouts):
@@ -513,12 +557,17 @@ class InvertedPendulum:
                 obs, reward, terminated, truncated, _ = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
                     break
-                total += float(reward)
-                done = terminated or truncated
+                # pole height cos(angle) over the whole horizon, not the steps before |angle| > 0.2
+                total += float(np.cos(obs[1]))
+                done = truncated
                 step += 1
             returns.append(total)
         env.close()
         return -jnp.mean(jnp.array(returns)) / env.spec.max_episode_steps
+
+
+# tip height of the upright double pendulum, -TIP_UPRIGHT hanging
+TIP_UPRIGHT = 1.2
 
 
 class InvertedDoublePendulum:
@@ -544,7 +593,7 @@ class InvertedDoublePendulum:
         self.low, self.high = np.array(
             [
                 (-1, 1),  # cart position, rail limits
-                (-0.8411, 0.8411),  # pole 1 angle, tip below y = 1 ends the episode
+                (-0.8411, 0.8411),  # pole 1 angle, gym's episode ends with the tip below y = 1
                 (-1.1714, 1.1714),  # pole 2 angle relative to pole 1, idem
                 (-10, 10),  # cart velocity, clipped by the env
                 (-10, 10),  # pole 1 angular velocity, idem
@@ -553,7 +602,7 @@ class InvertedDoublePendulum:
         ).T
 
     def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        env = make_env(self.env_id, self.video_dir)
+        env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
         for seed in range(self.n_rollouts):
@@ -573,11 +622,14 @@ class InvertedDoublePendulum:
                     )
                 u = f(x, **f_kwargs)
                 action = squash(u, env.action_space.low, env.action_space.high)
-                obs, reward, terminated, truncated, _ = env.step(action)
+                obs, reward, terminated, truncated, info = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
                     break
-                total += float(reward)
-                done = terminated or truncated
+                # alive bonus linear in the tip height from hanging to upright, over the whole horizon
+                tip_height = env.unwrapped.data.site_xpos[0][2]
+                alive = 10 * (tip_height + TIP_UPRIGHT) / (2 * TIP_UPRIGHT)
+                total += float(reward - info["reward_survive"] + alive)
+                done = truncated
                 step += 1
             returns.append(total)
         env.close()
@@ -621,7 +673,7 @@ class Reacher:
         ).T
 
     def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        env = make_env(self.env_id, self.video_dir)
+        env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
         for seed in range(self.n_rollouts):
@@ -638,7 +690,10 @@ class Reacher:
                         np.array([theta_1, theta_2, *rest]), self.low, self.high
                     )
                 u = f(x, **f_kwargs)
-                action = squash(u, env.action_space.low, env.action_space.high)
+                # gear 200 makes |a| = 1 spin the arm at ~130 rad/s, a good reach needs ~0.02
+                action = squash(
+                    u, 0.1 * env.action_space.low, 0.1 * env.action_space.high
+                )
                 obs, reward, terminated, truncated, _ = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
                     break
@@ -685,7 +740,7 @@ class Swimmer:
         ).T
 
     def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        env = make_env(self.env_id, self.video_dir)
+        env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
         for seed in range(self.n_rollouts):
@@ -743,7 +798,7 @@ class Hopper:
         ).T
 
     def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        env = make_env(self.env_id, self.video_dir)
+        env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
         for seed in range(self.n_rollouts):
@@ -758,10 +813,12 @@ class Hopper:
                     )
                 u = f(x, **f_kwargs)
                 action = squash(u, env.action_space.low, env.action_space.high)
-                obs, reward, terminated, truncated, _ = env.step(action)
+                obs, reward, terminated, truncated, info = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
                     break
-                total += float(reward)
+                # healthy reward ramped from lying (0.1) into gym's healthy height and angle range, not cut off
+                healthy = ramp(obs[0], 0.1, 0.7) * ramp(wrap(obs[1]), -np.pi / 2, -0.2, 0.2, np.pi / 2)
+                total += float(reward - info["reward_survive"] + healthy)
                 done = terminated or truncated
                 step += 1
             returns.append(total)
@@ -806,7 +863,7 @@ class Walker2d:
         ).T
 
     def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        env = make_env(self.env_id, self.video_dir)
+        env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
         for seed in range(self.n_rollouts):
@@ -821,10 +878,12 @@ class Walker2d:
                     )
                 u = f(x, **f_kwargs)
                 action = squash(u, env.action_space.low, env.action_space.high)
-                obs, reward, terminated, truncated, _ = env.step(action)
+                obs, reward, terminated, truncated, info = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
                     break
-                total += float(reward)
+                # healthy reward ramped from lying (0.1) into gym's healthy height and angle range, not cut off
+                healthy = ramp(obs[0], 0.1, 0.8, 2.0, 2.7) * ramp(obs[1], -np.pi / 2, -1, 1, np.pi / 2)
+                total += float(reward - info["reward_survive"] + healthy)
                 done = terminated or truncated
                 step += 1
             returns.append(total)
@@ -872,7 +931,7 @@ class HalfCheetah:
         ).T
 
     def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        env = make_env(self.env_id, self.video_dir)
+        env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
         for seed in range(self.n_rollouts):
@@ -909,8 +968,12 @@ class Pusher:
         n_rollouts: int = 1,  # one object placement for now
         open_loop: bool = False,
         video_dir: str | None = None,
+        touch_weight: float = 0.1,  # weak: only tilts the landscape before first contact
+        progress_weight: float = 1.0,
     ):
         self.env_id = "Pusher-v5"
+        self.touch_weight = touch_weight
+        self.progress_weight = progress_weight
         self.n_rollouts = n_rollouts
         self.open_loop = open_loop
         self.video_dir = video_dir
@@ -943,12 +1006,15 @@ class Pusher:
         ).T
 
     def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        env = make_env(self.env_id, self.video_dir)
+        env = make_env(self.env_id, self.video_dir, self.open_loop)
 
-        returns = []
+        squared_distance = lambda a, b: float(np.sum((a - b) ** 2))
+        returns, touches, progresses = [], [], []
         for seed in range(self.n_rollouts):
             obs, _ = env.reset(seed=seed)
             total, done, step = 0.0, False, 0
+            touch = squared_distance(obs[14:17], obs[17:20])
+            progress = squared_distance(obs[17:20], obs[20:23])
             while not done:
                 if self.open_loop:
                     x = normalized_time(step, env.spec.max_episode_steps)
@@ -956,16 +1022,28 @@ class Pusher:
                     # object z and goal xyz are constant
                     x = rescale(obs[:19], self.low, self.high)
                 u = f(x, **f_kwargs)
-                action = squash(u, env.action_space.low, env.action_space.high)
+                # full torque flails the arm, worse than idle; random policies at 0.25 beat idling
+                action = squash(
+                    u, 0.25 * env.action_space.low, 0.25 * env.action_space.high
+                )
                 obs, reward, terminated, truncated, _ = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
                     break
                 total += float(reward)
+                touch = min(touch, squared_distance(obs[14:17], obs[17:20]))
+                progress = squared_distance(obs[17:20], obs[20:23])
                 done = terminated or truncated
                 step += 1
             returns.append(total)
+            touches.append(touch)
+            progresses.append(progress)
         env.close()
-        return -jnp.mean(jnp.array(returns)) / env.spec.max_episode_steps
+
+        # squared closest tip-to-puck approach and final puck-to-goal distance, which the averaged reward barely sees
+        cost = -jnp.mean(jnp.array(returns)) / env.spec.max_episode_steps
+        touch_cost = self.touch_weight * jnp.mean(jnp.array(touches))
+        progress_cost = self.progress_weight * jnp.mean(jnp.array(progresses))
+        return cost + touch_cost + progress_cost
 
 
 class Ant:
@@ -1009,7 +1087,7 @@ class Ant:
         ).T
 
     def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        env = make_env(self.env_id, self.video_dir)
+        env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
         for seed in range(self.n_rollouts):
@@ -1022,15 +1100,21 @@ class Ant:
                     x = rescale(obs, self.low, self.high)
                 u = f(x, **f_kwargs)
                 action = squash(u, env.action_space.low, env.action_space.high)
-                obs, reward, terminated, truncated, _ = env.step(action)
+                obs, reward, terminated, truncated, info = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
                     break
-                total += float(reward)
+                # healthy reward ramped from 0.1 into gym's healthy height range, not cut off
+                healthy = ramp(obs[0], 0.1, 0.2, 1.0, 1.5)
+                total += float(reward - info["reward_survive"] + healthy)
                 done = terminated or truncated
                 step += 1
             returns.append(total)
         env.close()
         return -jnp.mean(jnp.array(returns)) / env.spec.max_episode_steps
+
+
+# gym's Humanoid healthy reward and lowest healthy torso height, and a torso lying on the floor
+HEALTHY_REWARD, HEALTHY_HEIGHT, LYING_HEIGHT = 5.0, 1.0, 0.1
 
 
 class Humanoid:
@@ -1090,7 +1174,7 @@ class Humanoid:
         ).T
 
     def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        env = make_env(self.env_id, self.video_dir)
+        env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
         for seed in range(self.n_rollouts):
@@ -1103,10 +1187,13 @@ class Humanoid:
                     x = rescale(obs, self.low, self.high)
                 u = f(x, **f_kwargs)
                 action = squash(u, env.action_space.low, env.action_space.high)
-                obs, reward, terminated, truncated, _ = env.step(action)
+                obs, reward, terminated, truncated, info = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
                     break
-                total += float(reward)
+                # healthy reward ramped down from the healthy torso height to lying, not cut off
+                height = (obs[0] - LYING_HEIGHT) / (HEALTHY_HEIGHT - LYING_HEIGHT)
+                healthy = HEALTHY_REWARD * np.clip(height, 0, 1)
+                total += float(reward - info["reward_survive"] + healthy)
                 done = terminated or truncated
                 step += 1
             returns.append(total)
@@ -1171,7 +1258,7 @@ class HumanoidStandup:
         ).T
 
     def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        env = make_env(self.env_id, self.video_dir)
+        env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
         for seed in range(self.n_rollouts):
