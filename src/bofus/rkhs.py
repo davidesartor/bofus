@@ -81,12 +81,6 @@ class RBFMixture(NamedTuple):
         a = jr.normal(key_a, (*b, m)) * jnp.sqrt((m + 1) / (m * coverage))
         return cls(l.clip(*l_range), x, a.clip(*a_range))
 
-    def pad_to(self, key: Key, m: int, l_range: LRange, x_range: XRange) -> Self:
-        """Pad to m atoms drawn from the prior with zero amplitude, so evaluations are unchanged."""
-        *b, m0, d = self.l.shape
-        pad = self.sample(key, (*b, m - m0, d), l_range, (0.0, 0.0), x_range)
-        return jax.tree.map(lambda z, w: jnp.concat([z, w], axis=len(b)), self, pad)
-
 
 def log_rbf(
     x: Float[Array, "... d"],
@@ -207,3 +201,35 @@ def squared_distance(
     d2 = product(f1, f1) + product(f2, f2) - 2.0 * product(f1, f2)
     # inf - inf gives nan, cancellation can dip below zero
     return jnp.where(jnp.isfinite(d2), jnp.where(d2 > 0.0, d2, 0.0), jnp.inf)
+
+
+def mixture(
+    atoms: RBFMixture["p d"], alpha: Float[Array, "*b p"]
+) -> RBFMixture["*b p d"]:
+    """The functions with amplitudes alpha on the pool atoms, one mixture per row."""
+    shape = (*alpha.shape, atoms.x.shape[-1])
+    l, x = jnp.broadcast_to(atoms.l, shape), jnp.broadcast_to(atoms.x, shape)
+    return RBFMixture(l, x, alpha)
+
+
+@eqx.filter_jit
+def gram(
+    rows: RBFMixture["r d"],
+    cols: RBFMixture["p d"],
+    l0: Float[Array, "d"] | None,
+    x_range: XRange,
+    weight: RBFMixture["w d"],
+    periodic: tuple[bool, ...] | None = None,
+    chunk: int = 16,
+) -> Float[Array, "r p"]:
+    """Weighted inner products between unit-amplitude atoms, a chunk of rows at a time."""
+    unit = lambda z: RBFMixture(
+        z.l[:, None], z.x[:, None], jnp.ones((len(z.l), 1), z.l.dtype)
+    )
+    cols = unit(cols)
+
+    def row(atom: RBFMixture["1 d"]) -> Float[Array, "p"]:
+        atom = jax.tree.map(lambda z: z[None], atom)
+        return inner(atom, cols, l0, x_range, weight, periodic)
+
+    return jax.lax.map(row, unit(rows), batch_size=chunk)

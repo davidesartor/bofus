@@ -23,7 +23,7 @@ from jaxtyping import Array, Float
 from tqdm import tqdm
 
 # run turns on float64 for the experiments; plotting only needs float32
-from run import target_fns
+from run import load_candidates, target_fns
 from bofus import rkhs
 
 jax.config.update("jax_enable_x64", False)
@@ -47,8 +47,9 @@ def unit_grid(d: int, n: int) -> Float[Array, "p d"]:
 def evaluate(
     fs: rkhs.RBFMixture, points: Float[Array, "p d"], periodic=None
 ) -> Float[Array, "n o p"]:
-    """All candidates at all points."""
-    return jnp.moveaxis(jax.vmap(lambda x: fs(x, (-1.0, 1.0), periodic))(points), 0, -1)
+    """All candidates at all points, a few points at a time since pools hold many atoms."""
+    at = lambda x: fs(x, (-1.0, 1.0), periodic)
+    return jnp.moveaxis(jax.lax.map(at, points, batch_size=8), 0, -1)
 
 
 def rounded(a) -> list:
@@ -199,9 +200,7 @@ def build(results_dir: str, videos: bool, jobs: int) -> dict:
         target = targets[name]["target"]
 
         data = np.load(path)
-        fs = rkhs.RBFMixture(
-            jnp.asarray(data["l"]), jnp.asarray(data["x"]), jnp.asarray(data["a"])
-        )
+        fs = load_candidates(data)
         y = np.asarray(data["y"])
         optimum = float(data["optimum"])
         # detail only for the last few improvements, to keep the html loadable

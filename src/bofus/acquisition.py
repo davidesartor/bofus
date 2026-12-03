@@ -1,4 +1,4 @@
-from jaxtyping import Array, Float, Int, Key, Scalar
+from jaxtyping import Array, Bool, Float, Int, Key, Scalar
 
 import jax
 import jax.numpy as jnp
@@ -6,6 +6,7 @@ import jax.scipy as jsp
 import jax.random as jr
 import equinox as eqx
 import vlse.optim
+from jax.scipy.linalg import cho_solve, cholesky
 
 from . import rkhs, gp, utils
 
@@ -155,64 +156,52 @@ def boltzmann_select(
 def optimize_expected_improvement(
     key: Key,
     surrogate: gp.GaussianProcess,
-    l_range: rkhs.LRange,
+    active: Bool[Array, "p"],
     a_range: rkhs.ARange,
+    m: int,
     batch_size: int = 1,
     multi_starts: int = 32,
     n_probes: int = 1024,
-    probe_chunk: int = 1,
-    solve_chunk: int = 1,
+    probe_chunk: int = 32,
     gtol: float = 1e-5,
     ftol: float = 1e-5,
     n_mc: int = 512,
     n_best: int = 4,
     sigma_around_best: float = 1e-2,
     eta: float = 2.0,
-) -> rkhs.RBFMixture["q o m d"]:
-    """Maximize Monte Carlo batch EI over RBF mixtures, screening probe batches then L-BFGS-B."""
-    _, o, m, d = surrogate.f.l.shape
+) -> Float[Array, "q o p"]:
+    """Maximize batch EI over the amplitudes on the active pool atoms, probes then L-BFGS-B.
+    Probes move about m atoms per output, from zero or from one of the n_best observations.
+    """
+    _, o, p = surrogate.A.shape
     dtype = surrogate.y.dtype
     EPS = utils.eps(dtype)
-    l_range, a_range, x_range = (
-        tuple(jnp.asarray(z, dtype) for z in r)
-        for r in (l_range, a_range, surrogate.x_range)
-    )
+    a_lo, a_hi = (jnp.asarray(z, dtype) for z in a_range)
     mask = jnp.isfinite(surrogate.y)
 
-    # the search runs over (log_l, x, a), each within its box
-    lo = (jnp.log(l_range[0]), x_range[0], a_range[0])
-    hi = (jnp.log(l_range[1]), x_range[1], a_range[1])
-
-    def mixture(log_l, x, a) -> rkhs.RBFMixture["... m d"]:
-        return rkhs.RBFMixture(jnp.exp(log_l), x, a)
-
     # incumbent as the best posterior mean over the observations, consistent with the nugget
-    mu_obs, _ = surrogate.predict_marginal(surrogate.f)
+    mu_obs, _ = surrogate.predict_marginal(surrogate.A)
     y_best = jnp.where(mask, mu_obs, jnp.inf).min()
 
-    # half the probe batches draw from the prior
-    key_cover, key_center, key_perturb, key_select, key_mc = jr.split(key, 5)
+    # each probe moves a random sparse set of active atoms
+    keys = jr.split(key, 6)
+    key_sparse, key_cover, key_center, key_perturb, key_select, key_mc = keys
     n_cover = n_probes // 2
     n_around = n_probes - n_cover
-    cover = rkhs.RBFMixture.sample(
-        key_cover, (n_cover, batch_size, o, m, d), l_range, a_range, x_range
-    )
-    cover = (jnp.log(cover.l), cover.x, cover.a)
+    shape = (n_probes, batch_size, o, p)
+    moved = active & (jr.uniform(key_sparse, shape) < m / active.sum())
 
-    # the other half start from the n_best observed points
+    # half the probe batches draw prior amplitudes on their atoms
+    cover = jr.normal(key_cover, (n_cover, batch_size, o, p)) * jnp.sqrt((m + 1) / m)
+    cover = cover * moved[:n_cover]
+
+    # the other half perturb the n_best observed points, relative to the amplitude range
     order = jnp.argsort(jnp.where(mask, surrogate.y, jnp.inf))
     n_top = jnp.minimum(n_best, mask.sum())
     center = order[jr.randint(key_center, (n_around, batch_size), 0, n_top)]
-    around = jax.tree.map(lambda z: z[center], surrogate.f)
-    around = (jnp.log(around.l), around.x, around.a)
-
-    # gaussian perturbation of (log_l, x, a) relative to each range, clipped to the box
-    def perturb(k, z, z_lo, z_hi):
-        noise = sigma_around_best * (z_hi - z_lo) * jr.normal(k, z.shape)
-        return (z + noise).clip(z_lo, z_hi)
-
-    around = jax.tree.map(perturb, tuple(jr.split(key_perturb, 3)), around, lo, hi)
-    probes = jax.tree.map(lambda *zs: jnp.concatenate(zs), cover, around)
+    noise = sigma_around_best * (a_hi - a_lo) * jr.normal(key_perturb, moved.shape)
+    around = surrogate.A[center] + (noise * moved)[n_cover:]
+    probes = jnp.concatenate([cover, around]).clip(a_lo, a_hi)
 
     # stratified normal draws, fixed so the Monte Carlo objective is deterministic
     u = utils.latin_hypercube_sample(key_mc, (n_mc, batch_size))
@@ -227,30 +216,69 @@ def optimize_expected_improvement(
     tau_relu = 1e-6 * jnp.sqrt(surrogate.nu)
 
     # analytic log EI for a single point, MC batch log EI else
-    def loss(lxa):
-        f = mixture(*lxa)
-        mu, cov = surrogate.predict_joint(f)
+    def loss(alpha: Float[Array, "q o p"]) -> Scalar:
+        mu, cov = surrogate.predict_joint(alpha * active)
         if batch_size == 1:
             mu, sigma = mu.squeeze(), cov.squeeze() ** 0.5
             if surrogate.dof is None:
                 return -log_expected_improvement(mu, sigma, y_best)
-            return -log_student_t_expected_improvement(mu, sigma, y_best, surrogate.dof)
+            return -log_student_t_expected_improvement(
+                mu, sigma, y_best, surrogate.dof
+            )
         cov = cov + 1e-6 * jnp.trace(cov) / batch_size * jnp.eye(batch_size)
         return -q_log_expected_improvement(mu, cov, y_best, eps, tau_relu)
 
-    # screen the probe batches by the joint acquisition in chunks, Boltzmann sample the starts
+    # screen the probe batches by the joint acquisition, Boltzmann sample the starts
     scores = -jax.lax.map(loss, probes, batch_size=probe_chunk)
-    starts = boltzmann_select(key_select, scores, multi_starts, eta)
-    starts = jax.tree.map(lambda z: z[starts], probes)
+    starts = probes[boltzmann_select(key_select, scores, multi_starts, eta)]
 
     # box constrained L-BFGS-B from each start, mapped since vmap runs every start to the slowest
-    def solve(lxa):
-        return vlse.optim.minimise(loss, lxa, bounds=(lo, hi), tol=gtol, ftol=ftol)
+    def solve(alpha: Float[Array, "q o p"]):
+        return vlse.optim.minimise(loss, alpha, bounds=(a_lo, a_hi), tol=gtol, ftol=ftol)
 
-    results = jax.lax.map(solve, starts, batch_size=solve_chunk)
+    results = jax.lax.map(solve, starts)
 
     # return the batch with the best Monte Carlo EI
     all_dead = ~jnp.any(jnp.isfinite(results.f))
     results = eqx.error_if(results, all_dead, "all restarts ended with non finite loss")
-    best = jnp.nanargmin(results.f)
-    return mixture(*jax.tree.map(lambda z: z[best], results.x))
+    return results.x[jnp.nanargmin(results.f)] * active
+
+
+@eqx.filter_jit
+def propose_atoms(
+    key: Key,
+    surrogate: gp.GaussianProcess,
+    active: Bool[Array, "p"],
+    l_range: rkhs.LRange,
+    n_new: int,
+    m: int,
+    n_candidates: int = 256,
+    jitter: float = 1e-8,
+) -> rkhs.RBFMixture["n_new d"]:
+    """The n_new prior atoms with the largest share of their norm outside the span of the pool.
+    Norms are taken under the fitted weight summed over the outputs.
+    """
+    atoms, l0, x_range = surrogate.atoms, surrogate.l0, surrogate.x_range
+    d = atoms.x.shape[-1]
+    candidates = rkhs.RBFMixture.sample(
+        key, (n_candidates, m, d), l_range, (1.0, 1.0), x_range
+    )
+    candidates = jax.tree.map(lambda z: z[:, 0], candidates)
+
+    # inner products with the pool, every atom scaled to unit norm
+    rho = surrogate.rho
+    weight = rkhs.RBFMixture(rho.l[0], rho.x[0], rho.a.sum(0))
+    product = lambda rows, cols: rkhs.gram(
+        rows, cols, l0, x_range, weight, surrogate.periodic, chunk=4
+    )
+    G = surrogate.G.sum(0)
+    pool_scale = jnp.sqrt(jnp.diag(G))
+    scale = jnp.sqrt(jnp.diag(product(candidates, candidates)))
+    C = product(candidates, atoms) / scale[:, None] / pool_scale[None, :] * active
+    G = utils.mask_covariance(G / jnp.outer(pool_scale, pool_scale), active)
+
+    # squared norm of each candidate left after projecting on the active atoms
+    G_chol = cholesky(G + jitter * jnp.eye(len(G)), lower=True)
+    residual = 1.0 - jnp.sum(C * cho_solve((G_chol, True), C.T).T, axis=-1)
+    _, best = jax.lax.top_k(residual, n_new)
+    return jax.tree.map(lambda z: z[best], candidates)
