@@ -1,7 +1,7 @@
 ## Overview
 
 Functional Bayesian Optimization (FBO) over sparse RKHS manifolds, following the NeurIPS 2026 paper *Bayesian Optimization on Function Spaces via Sparse RKHS Manifolds*.
-Candidates are RBF mixtures with per-atom lengthscales; a GP over functions scores them with Monte Carlo qLogEI, and the number of atoms grows in stages.
+Candidates are amplitude vectors on one shared pool of frozen RBF atoms; a GP over functions scores them with log EI, and the pool gains the atoms it spans least after each acquisition.
 
 The code, baselines and sweep that reproduce the paper live at tag [`neurips-2026-camera-ready`](../../tree/neurips-2026-camera-ready).
 
@@ -15,9 +15,9 @@ The code, baselines and sweep that reproduce the paper live at tag [`neurips-202
 │   └── dashboard.py     # Build a standalone HTML dashboard from a results dir
 ├── src/bofus/
 │   ├── kernels.py       # Kernel profiles of distance (RBF, Matérn)
-│   ├── rkhs.py          # RBF mixtures and distances between functions
-│   ├── gp.py            # GP over functions: fit and conditioning
-│   ├── acquisition.py   # qLogEI and its optimization
+│   ├── rkhs.py          # RBF mixtures, their inner products and the pool Gram matrix
+│   ├── gp.py            # GP over amplitudes on the pool: fit and conditioning
+│   ├── acquisition.py   # log EI, its optimization and the choice of new pool atoms
 │   └── utils.py         # Latin hypercube sampling, rescaling, timing
 ├── src/targets/         # One file per problem class: ridge, projection, gymnasium
 └── tests/
@@ -33,7 +33,7 @@ uv sync
 To use the `bofus` library in another project (core dependencies only; `targets` and scripts are not shipped):
 
 ```bash
-uv add "bofus @ git+https://github.com/davidesartor/BOFUS@adapt_rho"
+uv add "bofus @ git+https://github.com/davidesartor/BOFUS@atom_pool"
 ```
 
 ## Running
@@ -43,9 +43,9 @@ uv run scripts/run.py --target_fn gramacylee_ridge --profile matern52 --seed 0 -
 ```
 
 Targets are `<profile>_ridge` and `<profile>_projection` over the `jaxvlse` profiles (`gramacylee`, `ackley`, `hartmann`, `rosenbrock`, `michalewicz`), and the gymnasium env ids (e.g. `Hopper-v5`) for the closed-loop control tasks.
-Ablation: `--fixed_l` shares one lengthscale across atoms.
+`--pool_atoms` sets the atoms added per acquisition, `--atoms_per_dim` the atoms of the fitted input weight (0: box weight), and `--m` how many atoms per output a search probe moves.
 
-Results go to `results/neurips/{suite}/{target_fn}/{method}/{profile}/seed_{seed}_m_{m}.npz`, with suite one of `ridges`, `projections`, `openloop`, `closedloop` (override with `--results_dir`).
+Results go to `results/tbd/{suite}/{target_fn}/{method}/{profile}/seed_{seed}_m_{m}.npz`, with suite one of `ridges`, `projections`, `openloop`, `closedloop` (override with `--results_dir`).
 
 ```bash
 uv run scripts/dashboard.py --results_dir results/neurips  # writes <results_dir>/dashboard.html

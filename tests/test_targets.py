@@ -5,9 +5,9 @@ import numpy as np
 import pytest
 from vlse import Ackley, GramacyLee, Hartmann3, Michalewicz, Rosenbrock
 
-from test_acquisition import BOX, sample_functions
 import gymnasium as gym
 
+from bofus.rkhs import RBFMixture
 from targets import Projection, Ridge
 from targets.gymnasium import ENVS
 
@@ -18,11 +18,13 @@ PROFILES = [
     Rosenbrock(d=4, normalized=True),
     Michalewicz(d=5, normalized=True),
 ]
+BOX = (-1.0, 1.0)
 
 
 def random_functions(n, d, k=1, m=4, seed=0):
     l_range = (jnp.asarray(0.01), jnp.asarray(1.0))
-    return sample_functions(jr.key(seed), (n, k, m, d), l_range)
+    a_range = (jnp.asarray(-3.0), jnp.asarray(3.0))
+    return RBFMixture.sample(jr.key(seed), (n, k, m, d), l_range, a_range, BOX)
 
 
 @pytest.mark.parametrize("target", [Ridge, Projection])

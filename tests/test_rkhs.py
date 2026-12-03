@@ -40,14 +40,35 @@ def test_mixture_sums_per_point_rbf_atoms():
     assert jax.vmap(lambda z: f(z, BOX))(t) == pytest.approx(expected, abs=1e-6)
 
 
-def test_pad_to_leaves_evaluations_unchanged():
-    """Padded atoms carry zero weight, so they must not move the function values."""
-    f = random_mixture(jr.key(0))
-    padded = f.pad_to(jr.key(2), 9, (0.01, 1.0), BOX)
-    t = jr.uniform(jr.key(1), (7, 3))
-    assert padded.a.shape[-1] == 9
-    evaluate = lambda g: jax.vmap(lambda z: g(z, BOX))(t)
-    assert evaluate(padded) == pytest.approx(evaluate(f), abs=1e-6)
+def test_pool_mixture_evaluates_as_amplitudes_on_the_atoms():
+    """Amplitude rows on a shared pool are mixtures over the same atoms."""
+    atoms = jax.tree.map(lambda z: z[0], random_mixture(jr.key(0)))
+    alpha = jr.normal(jr.key(2), (5, 2, len(atoms.a)))
+    f = rkhs.mixture(atoms, alpha)
+    t = jr.uniform(jr.key(1), (3,))
+    unit = atoms._replace(a=jnp.eye(len(atoms.a)))
+    expected = alpha @ unit(t, BOX)
+    assert f.l.shape == f.x.shape == (5, 2, len(atoms.a), 3)
+    assert f(t, BOX) == pytest.approx(expected, abs=1e-6)
+
+
+@pytest.mark.parametrize("periodic", [None, (False, True, False)])
+def test_gram_gives_the_inner_products_of_pool_mixtures(periodic):
+    """alpha^T G beta is the weighted inner product of the two mixtures on the pool."""
+    atoms = jax.tree.map(lambda z: z[0], random_mixture(jr.key(0)))
+    atoms = atoms._replace(l=atoms.l + 0.5)
+    alpha, beta = jr.normal(jr.key(2), (2, len(atoms.a)))
+    l0 = jnp.full(3, 0.25)
+    weight = rkhs.RBFMixture(
+        jnp.array([[4.0, 4.0, 4.0], [0.5, 1.0, 2.0]]),
+        jnp.array([[0.0, 0.0, 0.0], [0.3, -0.2, 0.1]]),
+        jnp.array([1.0, 0.7]),
+    )
+    G = rkhs.gram(atoms, atoms, l0, BOX, weight, periodic, chunk=2)
+    expected = rkhs.inner(
+        rkhs.mixture(atoms, alpha), rkhs.mixture(atoms, beta), l0, BOX, weight, periodic
+    )
+    assert alpha @ G @ beta == pytest.approx(expected, rel=1e-8)
 
 
 def test_ambient_inner_product_norm_is_positive():

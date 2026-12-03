@@ -4,11 +4,12 @@ import jax.random as jr
 import jax.scipy as jsp
 import pytest
 
-from bofus import gp
+from bofus import gp, rkhs
 from bofus.acquisition import (
     log_expected_improvement,
     log_student_t_expected_improvement,
     optimize_expected_improvement,
+    propose_atoms,
     q_log_expected_improvement,
     upper_confidence_bound,
 )
@@ -85,55 +86,68 @@ def test_matches_vmap_over_scalars():
     assert batched == pytest.approx(vmapped)
 
 
-# ---- sampling and optimization over RBF mixtures ----
+# ---- optimization over amplitudes on a pool ----
 
 L_RANGE = (jnp.array(0.05**2), jnp.array(0.4**2))
 A_RANGE = (jnp.array(-3.0), jnp.array(3.0))
 BOX = (-1.0, 1.0)
 
 
-def sample_functions(key, shape, l_range=L_RANGE):
-    """Mixtures from the prior."""
-    return RBFMixture.sample(key, shape, l_range, A_RANGE, BOX)
-
-
-def make_surrogate(n=8, k=2, m=3, d=2, seed=0):
-    key = jr.key(seed)
-    fs = sample_functions(key, (n, k, m, d))
-    ys = jr.normal(key, (n,))
+def make_surrogate(n=8, k=2, p=8, n_active=6, d=2, seed=0, **kw):
+    """A GP on a pool whose last atoms are still inactive."""
+    key_atoms, key_a, key_y, key_fit = jr.split(jr.key(seed), 4)
+    atoms = RBFMixture.sample(key_atoms, (p, d), L_RANGE, (1.0, 1.0), BOX)
+    active = jnp.arange(p) < n_active
+    A = jr.normal(key_a, (n, k, p)) * active
+    ys = jr.normal(key_y, (n,))
     l0 = jnp.full(d, L_RANGE[0])
-    return fs, ys, gp.GaussianProcess.fit(key, fs, ys, x_range=BOX, l0=l0)
-
-
-def test_optimize_returns_valid_candidate():
-    _, ys, surrogate = make_surrogate()
-    best = optimize_expected_improvement(jr.key(3), surrogate, L_RANGE, A_RANGE)
-
-    def neg_log_ei(f):
-        mu, cov = surrogate.predict_joint(f)
-        return -log_expected_improvement(
-            mu.squeeze(), cov.squeeze() ** 0.5, jnp.nanmin(surrogate.y)
-        )
-
-    assert bool(jnp.isfinite(neg_log_ei(best)))
-    assert bool(jnp.isfinite(best.a).all())
-
-    # the refined candidate must stay inside the box constraints
-    assert bool((best.l <= L_RANGE[1] + 1e-8).all())
-    assert bool(((best.x >= -1.0) & (best.x <= 1.0)).all())
-
-
-def test_optimize_with_mixed_constraints():
-    periodic = (True, False)
-    fs = sample_functions(jr.key(0), (8, 2, 3, 2))
-    ys = jr.normal(jr.key(1), (8,))
-    l0 = jnp.full(2, L_RANGE[0])
     surrogate = gp.GaussianProcess.fit(
-        jr.key(3), fs, ys, x_range=BOX, l0=l0, periodic=periodic
+        key_fit, atoms, active, A, ys, x_range=BOX, l0=l0, **kw
     )
-    best = optimize_expected_improvement(jr.key(2), surrogate, L_RANGE, A_RANGE)
+    return active, surrogate
+
+
+@pytest.mark.parametrize("batch_size", [1, 2])
+def test_optimize_returns_valid_candidate(batch_size):
+    active, surrogate = make_surrogate()
+    best = optimize_expected_improvement(
+        jr.key(3), surrogate, active, A_RANGE, m=2, batch_size=batch_size, n_probes=64
+    )
+    assert best.shape == (batch_size, *surrogate.A.shape[1:])
     assert bool(jnp.isfinite(surrogate.predict_joint(best)[0]).all())
-    assert bool(((best.x[..., 0] >= -1.0) & (best.x[..., 0] <= 1.0)).all())
+
+    # the refined candidate stays inside the box and off the inactive atoms
+    assert bool(((best >= A_RANGE[0]) & (best <= A_RANGE[1])).all())
+    assert bool((best[..., ~active] == 0.0).all())
+
+
+def test_optimize_with_periodic_inputs_and_fitted_weight():
+    active, surrogate = make_surrogate(periodic=(True, False), n_atoms=4)
+    best = optimize_expected_improvement(
+        jr.key(2), surrogate, active, A_RANGE, m=2, n_probes=64
+    )
+    assert bool(jnp.isfinite(surrogate.predict_joint(best)[0]).all())
+
+
+def test_proposed_atoms_come_from_the_prior_box():
+    active, surrogate = make_surrogate(n_atoms=4)
+    new = propose_atoms(jr.key(4), surrogate, active, L_RANGE, n_new=2, m=2)
+    assert new.l.shape == new.x.shape == (2, 2)
+    assert bool(((new.l >= L_RANGE[0]) & (new.l <= L_RANGE[1])).all())
+    assert bool(((new.x >= BOX[0]) & (new.x <= BOX[1])).all())
+
+
+def test_proposed_atoms_avoid_the_span_of_the_pool():
+    """Candidates far from every active atom keep their norm, so they rank first."""
+    active, surrogate = make_surrogate(n_atoms=1)
+    new = propose_atoms(jr.key(4), surrogate, active, L_RANGE, n_new=2, m=2)
+    atoms = jax.tree.map(lambda z: z[active], surrogate.atoms)
+    overlap = rkhs.gram(new, atoms, surrogate.l0, BOX, rkhs.box_weight(BOX, 2))
+    norm = lambda z: jnp.sqrt(
+        jnp.diag(rkhs.gram(z, z, surrogate.l0, BOX, rkhs.box_weight(BOX, 2)))
+    )
+    cosine = overlap / norm(new)[:, None] / norm(atoms)[None, :]
+    assert float(jnp.abs(cosine).max()) < 0.9
 
 
 def test_student_t_ei_matches_quadrature():

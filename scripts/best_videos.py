@@ -72,11 +72,11 @@ def render(run: dict, out: str, gym_defaults: bool) -> float:
     """Record one rollout of the run's best candidate to out; return its objective."""
     full_resolution(gym_defaults)
     import jax.numpy as jnp
-    from run import target_fns
-    from bofus import rkhs
+    import jax
+    from run import load_candidates, target_fns
 
     data = np.load(run["path"])
-    f = rkhs.RBFMixture(*(jnp.asarray(data[k][run["index"]]) for k in "lxa"))
+    f = jax.tree.map(lambda z: jnp.asarray(z[run["index"]]), load_candidates(data))
     with tempfile.TemporaryDirectory() as tmp:
         target = target_fns[run["target"]](n_rollouts=1, video_dir=tmp)
         value = float(
