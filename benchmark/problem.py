@@ -3,7 +3,7 @@ from functools import partial
 from typing import Callable
 
 from benchmark.targets import Projection, Ridge, TestFunction
-from benchmark.targets.physics import Brachistochrone, Newton2D, NewtonRadial
+from benchmark.targets import physics
 from vlse import Ackley, GramacyLee, Hartmann3, Michalewicz, Rosenbrock
 
 
@@ -43,9 +43,16 @@ TARGETS: dict[str, Callable[[], TestFunction]] = dict(
     hartmann_projection=partial(Projection, Hartmann3(normalized=True)),
     rosenbrock_projection=partial(Projection, Rosenbrock(d=4, normalized=True)),
     michalewicz_projection=partial(Projection, Michalewicz(d=5, normalized=True)),
-    brachistochrone=Brachistochrone,
-    newton_radial=NewtonRadial,
-    newton_2d=Newton2D,
+    brachistochrone=physics.Brachistochrone,
+    newton_radial=physics.NewtonRadial,
+    newton_2d=physics.Newton2D,
+    quantum_double_well=physics.DoubleWell,
+    quantum_mathieu_ring=physics.MathieuRing,
+    quantum_triple_well=physics.TripleWell,
+    quantum_oscillator3d=physics.CoupledOscillator,
+    qubit_transfer=physics.QubitTransfer,
+    qubit_x_gate=physics.QubitGate,
+    transmon_x_gate=physics.TransmonGate,
     **_gym_targets(),
 )
 

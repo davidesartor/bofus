@@ -1,6 +1,6 @@
-"""Classical variational problems from physics as benchmark targets, see README.md."""
+"""Physics benchmark targets: variational and optimal-control problems, see the READMEs."""
 
 from .brachistochrone import Brachistochrone
 from .newton import Newton2D, NewtonRadial
-
-__all__ = ["Brachistochrone", "Newton2D", "NewtonRadial"]
+from .quantum import CoupledOscillator, DoubleWell, MathieuRing, RayleighRitz, TripleWell
+from .qubit import PulseControl, QubitGate, QubitTransfer, TransmonGate
