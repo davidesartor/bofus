@@ -3,4 +3,5 @@
 One subpackage per method; third-party code goes under <method>/vendor/ with its license.
 """
 
+from . import cmaes  # noqa: F401
 from . import random_prior  # noqa: F401
