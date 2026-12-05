@@ -1,9 +1,20 @@
 # JCGS submission notes
 
 Source: JCGS "Instructions for authors" (Taylor & Francis, updated 10-06-2026),
-saved from the journal page as a PDF by David. Template: `template/jcgs_template.tex`
-(Overleaf copy of the JCGS example, 2015). The instructions link a newer "JCGS LaTeX
-template" zip; we have not downloaded it yet, so compare before submitting.
+saved from the journal page as a PDF.
+Template: `template/` holds the official zip, https://files.taylorandfrancis.com/ucgs-template.zip
+(template.tex/.qmd/.pdf, agsm.bst, example bib and figures; build files dropped).
+ASA style guide for references: https://files.taylorandfrancis.com/asa-style-guide.pdf
+
+## Template conventions (template.tex)
+- `\anon` = 1 shows authors and acknowledgments, 0 gives the anonymized version.
+- Body spacing `\spacingset{1.8}`, "DON'T change the spacing!", about 26 lines per page.
+- Abstract "200 or fewer words"; keywords "3 to 6 keywords, that do not appear in the title".
+- Ends with numbered sections "Disclosure statement" and "Data Availability Statement",
+  then an unnumbered SUPPLEMENTARY MATERIAL list, then the bibliography (natbib, agsm.bst
+  supplied, any style allowed).
+- In an anonymized version, do not identify authors indirectly ("Smith et al. (2009)
+  showed", not "we showed").
 
 ## Scope
 Articles or Short Technical Notes. Principal criterion: strength of the contribution to
@@ -40,8 +51,7 @@ appendices, references, tables and figures**. Over-long papers are discouraged.
   TIFF (others: see T&F electronic artwork document).
 - Tables must be understandable without the text; supply editable files.
 - American spelling; double quotation marks; SI units.
-- References: ASA style guide. Abstract limit of 200 words comes from the ASA style
-  guide (not repeated in these instructions).
+- References: ASA style guide. Abstract at most 200 words (template).
 
 ## Required statements and items
 - [ ] Full names, affiliations (ORCiDs) on the cover page; corresponding author
