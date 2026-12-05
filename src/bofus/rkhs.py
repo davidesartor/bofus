@@ -1,5 +1,6 @@
+import dataclasses
 from types import GenericAlias
-from typing import NamedTuple, Self
+from typing import Self
 from jaxtyping import Array, Float, Key
 
 import numpy as np
@@ -29,27 +30,46 @@ def default_l_range(
     return l_min, l_max
 
 
-class RBFMixture(NamedTuple):
-    """RBF mixture f = sum_i a_i prod_j phi(x_j - x_ij; l_ij)."""
+def static_range(x_range: XRange) -> tuple:
+    """(lo, hi) as python floats, or tuples of floats per dimension: hashable, static."""
+
+    def static(v) -> float | tuple[float, ...]:
+        v = np.asarray(v, dtype=float)
+        return float(v) if v.ndim == 0 else tuple(float(t) for t in v.ravel())
+
+    lo, hi = x_range
+    return static(lo), static(hi)
+
+
+def static_periodic(periodic) -> tuple[bool, ...] | None:
+    return None if periodic is None else tuple(bool(p) for p in periodic)
+
+
+class RBFMixture(eqx.Module):
+    """RBF mixture f = sum_i a_i prod_j phi(x_j - x_ij; l_ij) on the box x_range, wrapping
+    on the periodic dimensions. l, x and a are array leaves (any leading batch shape *b, so
+    jax.tree.map indexes batches); x_range and periodic are static.
+    """
 
     l: Float[Array, "*b m d"]
     x: Float[Array, "*b m d"]
     a: Float[Array, "*b m"]
+    x_range: XRange = eqx.field(static=True, default=(-1.0, 1.0), converter=static_range)
+    periodic: tuple[bool, ...] | None = eqx.field(static=True, default=None, converter=static_periodic)
 
     @classmethod
     def __class_getitem__(cls, shape: str) -> GenericAlias:
         """Shape annotation RBFMixture["*b m d"], documentation only."""
         return GenericAlias(cls, shape)
 
+    def replace(self, **changes) -> Self:
+        """A copy with some fields replaced, e.g. f.replace(a=...)."""
+        return dataclasses.replace(self, **changes)
+
     @eqx.filter_jit
-    def __call__(
-        self,
-        x: Float[Array, "d"],
-        x_range: XRange,
-        periodic: tuple[bool, ...] | None = None,
-    ) -> Float[Array, "*b"]:
+    def __call__(self, x: Float[Array, "d"]) -> Float[Array, "*b"]:
         """Evaluate f at a single point x, vmap for more. Periodic dimensions wrap."""
-        rbfs = jnp.exp(log_rbf(x - self.x, self.l, x_range, periodic))
+        rbfs = jnp.exp(log_rbf(x - self.x, self.l, self.x_range, self.periodic))
         return jnp.sum(self.a * rbfs, axis=-1)
 
     @classmethod
@@ -62,17 +82,19 @@ class RBFMixture(NamedTuple):
         a_range: ARange = (-3.0, 3.0),
         sigma0: float = 1.0,
         coverage: float = 1.0,
+        periodic: tuple[bool, ...] | None = None,
     ) -> Self:
-        """Draw iid mixtures of shape (*b, m, d) from the prior, then clip l and a to their ranges
-        (l_range entries None default as in default_l_range).
+        """Draw iid mixtures of shape (*b, m, d) on the box x_range (wrapping on the periodic
+        dims) from the prior, then clip l and a to their ranges (l_range entries None default
+        as in default_l_range).
         log l_j / w_j^2 ~ N(median, sigma0^2 / d) for half-widths w, the median solved so the atoms fill
         coverage of the box (m + 1) E[phi^2] = coverage. Amplitudes make the box mean of Var f(x) 1
         before clipping. Periodic dims use the line energy.
         """
         *b, m, d = shape
         l_range = default_l_range(d, x_range, l_range)
-        lo, hi = x_range
-        half_width = (jnp.asarray(hi) - lo) / 2
+        lo, hi = (jnp.asarray(v, float) for v in x_range)
+        half_width = (hi - lo) / 2
         key_l, key_x, key_a = jr.split(key, 3)
         sigma = sigma0 / np.sqrt(d)
 
@@ -95,7 +117,7 @@ class RBFMixture(NamedTuple):
         l = half_width**2 * jnp.exp(log_median + sigma * jr.normal(key_l, shape))
         x = jr.uniform(key_x, shape, minval=lo, maxval=hi)
         a = jr.normal(key_a, (*b, m)) * jnp.sqrt((m + 1) / (m * coverage))
-        return cls(l.clip(*l_range), x, a.clip(*a_range))
+        return cls(l.clip(*l_range), x, a.clip(*a_range), x_range, periodic)
 
 
 def log_rbf(
@@ -115,8 +137,8 @@ def log_rbf(
     wraps = np.asarray(periodic)
     line = -0.5 * jnp.sum(x[..., ~wraps] ** 2 / l[..., ~wraps], axis=-1)
     l, x = l[..., wraps], x[..., wraps]
-    lo, hi = x_range
-    period = jnp.broadcast_to(jnp.asarray(hi) - lo, wraps.shape)[wraps]
+    lo, hi = (jnp.asarray(v, float) for v in x_range)
+    period = jnp.broadcast_to(hi - lo, wraps.shape)[wraps]
 
     # angle in [-pi, pi] and angular variance on the circle, each path sanitized for the other
     theta = 2 * jnp.pi * x / period
@@ -139,21 +161,28 @@ def log_rbf(
     return line + jnp.sum(circle, axis=-1)
 
 
+def check_same_domain(f1: RBFMixture, f2: RBFMixture) -> tuple[XRange, tuple[bool, ...] | None]:
+    if (f1.x_range, f1.periodic) != (f2.x_range, f2.periodic):
+        raise ValueError(
+            f"functions on different domains: {f1.x_range, f1.periodic} and {f2.x_range, f2.periodic}"
+        )
+    return f1.x_range, f1.periodic
+
+
 @eqx.filter_jit
 def inner(
     f1: RBFMixture["*b m1 d"],
     f2: RBFMixture["*b m2 d"],
     l0: Float[Array, "d"] | None,
-    x_range: XRange,
-    periodic: tuple[bool, ...] | None = None,
 ) -> Float[Array, "*b"]:
-    """Inner product in the rkhs of phi(.; l0) on the box x_range, in L2 if l0 is None.
+    """Inner product in the rkhs of phi(.; l0) on the functions' box, in L2 if l0 is None.
     RBF are analytic, so the rkhs inner product on the box is an isometry of the one on the line.
     See Steinwart, Hush, Scovel 2006, https://doi.org/10.1109/TIT.2006.881713
     The L2 inner product is scaled by 1 / sqrt(2 pi) per dimension.
     """
     TINY = utils.tiny(f1.x.dtype)
-    lo, hi = x_range
+    x_range, periodic = check_same_domain(f1, f2)
+    lo, hi = (jnp.asarray(v, float) for v in x_range)
 
     # atom pairs on (*b, m, n, d)
     l1, x1 = f1.l[..., :, None, :], f1.x[..., :, None, :]
@@ -188,12 +217,10 @@ def distance(
     f1: RBFMixture["*b m1 d"],
     f2: RBFMixture["*b m2 d"],
     l0: Float[Array, "d"] | None,
-    x_range: XRange,
-    periodic: tuple[bool, ...] | None = None,
 ) -> Float[Array, "*b"]:
     """Distance between RBF mixtures in the rkhs of phi(.; l0), in L2 on the box if l0 is None."""
-    norms = inner(f1, f1, l0, x_range, periodic) + inner(f2, f2, l0, x_range, periodic)
-    d2 = norms - 2.0 * inner(f1, f2, l0, x_range, periodic)
+    norms = inner(f1, f1, l0) + inner(f2, f2, l0)
+    d2 = norms - 2.0 * inner(f1, f2, l0)
     is_undefined = jnp.isinf(d2) | jnp.isnan(d2)  # inf - inf gives nan
     d2 = jnp.where(is_undefined, jnp.inf, d2)
     return utils.safe_sqrt(d2)

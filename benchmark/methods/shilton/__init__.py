@@ -174,7 +174,7 @@ def run(
 
     atoms_l = jnp.broadcast_to(l, (k, N, d))
     atoms_x = jnp.broadcast_to(C, (k, N, d))
-    to_mixture = lambda alpha: rkhs.RBFMixture(atoms_l, atoms_x, alpha)
+    to_mixture = lambda alpha: rkhs.RBFMixture(atoms_l, atoms_x, alpha, X_RANGE, oracle.periodic)
 
     def draw(key: Key, n: int) -> tuple[Float[Array, "n k N"], Float[Array, "n k N"]]:
         """n functions from GP(0, kappa) (independent per output): coefficients and grid values."""

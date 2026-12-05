@@ -68,16 +68,16 @@ class NewtonRadial:
         r, w = gauss_legendre(n_points, 0.0, 1.0)
         self.r, self.w = jnp.asarray(r), jnp.asarray(w)
 
-    def slope(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Float[Array, "n"]:
+    def slope(self, f: Callable[..., Float[Array, "k"]]) -> Float[Array, "n"]:
         """-h'(r) at the quadrature nodes."""
-        u = jax.vmap(lambda r: f(2 * r - 1, **f_kwargs)[0])(self.r[:, None])
+        u = jax.vmap(lambda r: f(2 * r - 1)[0])(self.r[:, None])
         sigma = jax.nn.softplus(u)
         return self.height * sigma / jnp.maximum(jnp.sum(self.w * sigma), 1e-300)
 
     @eqx.filter_jit
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         """scale * R / pi by Gauss-Legendre in r."""
-        p = self.slope(f, **f_kwargs)
+        p = self.slope(f)
         return self.scale * jnp.sum(self.w * 2 * self.r / (1 + p**2))
 
 
@@ -139,20 +139,20 @@ class Newton2D:
         p = np.stack([np.outer(radii, np.cos(angles)).ravel(), np.outer(radii, np.sin(angles)).ravel()], -1)
         self.p = jnp.asarray(np.concatenate([np.zeros((1, 2)), p]))
 
-    def body(self, f: Callable[..., Float[Array, "k"]], **f_kwargs):
+    def body(self, f: Callable[..., Float[Array, "k"]]):
         """Height h and gradient of the concave body at the quadrature nodes."""
-        return _concave_body(f, f_kwargs, self.x, self.p, self.height)
+        return _concave_body(f, self.x, self.p, self.height)
 
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         """scale * int_disk 1 / (1 + |grad h|^2) / pi."""
-        return _resistance_2d(f, f_kwargs, self.x, self.p, self.w, self.height, self.scale)
+        return _resistance_2d(f, self.x, self.p, self.w, self.height, self.scale)
 
 
 # the grids are arguments, not closed-over constants, so XLA does not try to constant-fold the
 # (nodes x slopes) products when the candidate is a closure without traced parameters
 @eqx.filter_jit
-def _concave_body(f, f_kwargs, x, p, height):
-    u = jax.vmap(lambda x: f(x, **f_kwargs)[0])(x)
+def _concave_body(f, x, p, height):
+    u = jax.vmap(lambda x: f(x)[0])(x)
     v = height * jnp.clip((u + 2) / 4, 0.0, 1.0)
     v = jnp.where(jnp.isfinite(v), v, 0.0)
     px = x @ p.T  # (nodes, slopes)
@@ -165,6 +165,6 @@ def _concave_body(f, f_kwargs, x, p, height):
 
 
 @eqx.filter_jit
-def _resistance_2d(f, f_kwargs, x, p, w, height, scale):
-    _, grad = _concave_body(f, f_kwargs, x, p, height)
+def _resistance_2d(f, x, p, w, height, scale):
+    _, grad = _concave_body(f, x, p, height)
     return scale * jnp.sum(w / (1 + jnp.sum(grad**2, axis=-1))) / jnp.pi

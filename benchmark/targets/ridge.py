@@ -67,9 +67,9 @@ class Ridge:
         return jax.lax.map(w_at, x, batch_size=1024).T
 
     @eqx.filter_jit
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         """Profile of the quadrature estimates of g_i = b_i + int w_i tanh(f), squashed to [0, 1]."""
         # quadrature points live on the unit box, f on [-1, 1]
-        fx = jnp.tanh(jax.vmap(lambda x: f(x, **f_kwargs))(2 * self.x - 1)[:, 0])
+        fx = jnp.tanh(jax.vmap(lambda x: f(x))(2 * self.x - 1)[:, 0])
         g = self.b + jnp.mean(self.w * fx, axis=-1)
         return self.profile(jax.nn.sigmoid(g))

@@ -143,9 +143,9 @@ class Topology:
         self.nbr, self.nbr_w = jnp.asarray(p.nbr), jnp.asarray(p.nbr_w)
 
     @eqx.filter_jit
-    def densities(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Float[Array, "nel"]:
+    def densities(self, f: Callable[..., Float[Array, "k"]]) -> Float[Array, "nel"]:
         """Physical densities H sigmoid(beta u + s) / Hs with mean exactly volfrac."""
-        u = jax.vmap(lambda x: f(x, **f_kwargs))(self.x)[:, 0]
+        u = jax.vmap(lambda x: f(x))(self.x)[:, 0]
         z = self.beta * jnp.clip(jnp.nan_to_num(u), -1e3, 1e3)
         filt = lambda x: jnp.sum(self.nbr_w * x[self.nbr], axis=1)
         volume = lambda s: jnp.mean(filt(jax.nn.sigmoid(z + s)))
@@ -161,7 +161,7 @@ class Topology:
         lo, hi = jax.lax.fori_loop(0, 100, bisect, (lo, hi))
         return filt(jax.nn.sigmoid(z + (lo + hi) / 2))
 
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        xphys = np.asarray(self.densities(f, **f_kwargs), dtype=np.float64)
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
+        xphys = np.asarray(self.densities(f), dtype=np.float64)
         c, _ = self.problem.solve(xphys)
         return jnp.log(jnp.asarray(c / self.compliance_reference))

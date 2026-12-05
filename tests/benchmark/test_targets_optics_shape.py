@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from scipy import optimize, special
 
-from test_acquisition import BOX, sample_functions
+from tests.helpers import sample_functions
 from benchmark.targets import TARGETS
 from benchmark.targets.physics import Drum, GRINLens, HangingChain, SoapFilm
 from benchmark.targets.physics.catenary import catenoid_area, catenoid_parameters
@@ -28,9 +28,9 @@ def named_target(request):
     return request.param, TARGETS[request.param]()
 
 
-def prior_draws(n, d, seed):
+def prior_draws(n, d, seed, periodic=None):
     """Draws as the harness makes them: 8 atoms, squared lengthscales in [1e-3, d]."""
-    fs = sample_functions(jr.key(seed), (n, 1, 8, d), (jnp.asarray(1e-3), jnp.asarray(float(d))))
+    fs = sample_functions(jr.key(seed), (n, 1, 8, d), (1e-3, float(d)), periodic)
     return [jax.tree.map(lambda z: z[i], fs) for i in range(n)]
 
 
@@ -38,11 +38,10 @@ def prior_draws(n, d, seed):
 def test_finite_deterministic_and_above_optimum(named_target, seed):
     name, t = named_target
     assert (t.d, t.k) == (1, 1)
-    kw = dict(x_range=BOX, periodic=getattr(t, "periodic", None))
-    fs = prior_draws(6, t.d, seed)
-    ys = np.array([float(t(f, **kw)) for f in fs])
+    fs = prior_draws(6, t.d, seed, getattr(t, "periodic", None))
+    ys = np.array([float(t(f)) for f in fs])
     assert np.isfinite(ys).all(), (name, ys)
-    assert float(t(fs[0], **kw)) == ys[0]
+    assert float(t(fs[0])) == ys[0]
     if t.optimum is not None:
         assert (ys >= t.optimum).all(), (name, ys - t.optimum)
     else:
@@ -64,7 +63,7 @@ def test_perfect_lenses_focus(source, index):
 
 
 def test_uniform_index_misses_by_the_straight_ray_value():
-    flat = lambda x, **_: jnp.full((1,), -60.0)  # n = 1 + 2 sigmoid(-60) (1 - r^2) ~ 1
+    flat = lambda x: jnp.full((1,), -60.0)  # n = 1 + 2 sigmoid(-60) (1 - r^2) ~ 1
     mid = (np.arange(64) + 0.5) / 64
     b, alpha = 2 * mid - 1, np.pi * (mid - 0.5)
     # straight chords: plane rays leave at (sqrt(1 - b^2), b), rim rays at angle 2 alpha
@@ -79,11 +78,11 @@ def test_uniform_index_misses_by_the_straight_ray_value():
 
 def polar_candidate(rho, gamma=0.5):
     """u with exp(gamma u(x)) = rho(theta), theta = pi (x + 1)."""
-    return lambda x, **_: (jnp.log(rho(jnp.pi * (x[0] + 1))) / gamma)[None]
+    return lambda x: (jnp.log(rho(jnp.pi * (x[0] + 1))) / gamma)[None]
 
 
 def test_disk_reaches_faber_krahn():
-    disk = lambda x, **_: jnp.full((1,), 0.7)  # any radius: the area is normalised
+    disk = lambda x: jnp.full((1,), 0.7)  # any radius: the area is normalised
     lam = Drum(1).eigenvalues(disk)
     assert float(lam[0]) == pytest.approx(J01**2, rel=1e-3)
     assert float(lam[1]) == pytest.approx(J11**2, rel=1e-3)
@@ -119,9 +118,9 @@ def test_ellipse_matches_mathieu():
 def test_hanging_chain_catenary_is_optimal():
     t = HangingChain()
     assert float(t(t.catenary)) == pytest.approx(t.optimum, abs=1e-8)
-    assert float(t(lambda x, **_: x**2 - 1)) > t.optimum  # a parabola of the same length
+    assert float(t(lambda x: x**2 - 1)) > t.optimum  # a parabola of the same length
     # scaling u does not change the chain: the length constraint fixes the amplitude
-    assert float(t(lambda x, **_: 3 * t.catenary(x))) == pytest.approx(t.optimum, abs=1e-8)
+    assert float(t(lambda x: 3 * t.catenary(x))) == pytest.approx(t.optimum, abs=1e-8)
 
 
 def test_catenoid_critical_ratios():
@@ -134,7 +133,7 @@ def test_catenoid_critical_ratios():
 
 def walls(delta):
     """Profile dropping linearly to the axis within delta of each ring: caps near the disks."""
-    return lambda x, **_: jnp.maximum(-4.0, -2 * (1 - jnp.abs(x)) / delta)
+    return lambda x: jnp.maximum(-4.0, -2 * (1 - jnp.abs(x)) / delta)
 
 
 def test_soap_film_catenoid_below_critical_ratio():

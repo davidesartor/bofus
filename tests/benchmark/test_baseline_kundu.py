@@ -33,12 +33,12 @@ def test_projection_and_eigenfunctions_are_consistent():
     pool = subspace.sample_rho(jr.key(0), oracle, 6, 4)
     Q = subspace.take(pool, jnp.arange(3))
     # projecting the basis onto itself gives the identity
-    assert np.allclose(subspace.coordinates(Q, Q, oracle), np.eye(3), atol=1e-8)
+    assert np.allclose(subspace.coordinates(Q, Q), np.eye(3), atol=1e-8)
 
     # eigenfunctions of C_B from random "gradients" are orthonormal, eigenvalues decreasing
-    phi = subspace.take(pool, 0)._replace(a=jnp.zeros((1, 4)))
+    phi = subspace.take(pool, 0).replace(a=jnp.zeros((1, 4)))
     C = np.asarray(jr.normal(jr.key(1), (5, 1, 4)))
-    eig, lam = subspace.active_subspace(phi, C, oracle)
-    G = np.asarray(subspace.gram(eig, eig, oracle))
+    eig, lam = subspace.active_subspace(phi, C)
+    G = np.asarray(subspace.gram(eig, eig))
     assert np.allclose(G, np.eye(eig.a.shape[0]), atol=1e-6)
     assert np.all(np.diff(lam) <= 1e-12)

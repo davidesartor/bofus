@@ -22,10 +22,10 @@ import equinox as eqx
 CONTRAST = 2.0  # n - 1 = CONTRAST sigmoid(u) (1 - r^2)
 
 
-def index_squared(f: Callable, q: Scalar, f_kwargs: dict) -> Scalar:
+def index_squared(f: Callable, q: Scalar) -> Scalar:
     """n^2 at squared radius q, 1 outside the disk."""
     x = jnp.clip(2 * q - 1, -1.0, 1.0)[None]
-    s = jax.nn.sigmoid(f(x, **f_kwargs)[0])
+    s = jax.nn.sigmoid(f(x)[0])
     n = 1 + CONTRAST * s * jnp.maximum(1 - q, 0.0)
     return n**2
 
@@ -33,7 +33,7 @@ def index_squared(f: Callable, q: Scalar, f_kwargs: dict) -> Scalar:
 def u_from_index(n: Callable[[Float[Array, ""]], Float[Array, ""]]) -> Callable:
     """The candidate u(x) whose index is n(r) (inverse transform, for tests and references)."""
 
-    def u(x, **_):
+    def u(x):
         q = jnp.minimum((x[0] + 1) / 2, 1 - 1e-6)  # the rim value is the limit
         s = (n(jnp.sqrt(q)) - 1) / (CONTRAST * (1 - q))
         return jnp.log(s / (1 - s))[None]
@@ -83,9 +83,9 @@ class GRINLens:
             raise ValueError(f"unknown source {source!r}")
         self.focus = jnp.array([1.0, 0.0])
 
-    def exit_points(self, f: Callable, **f_kwargs) -> Float[Array, "rays 2"]:
+    def exit_points(self, f: Callable) -> Float[Array, "rays 2"]:
         """Where each ray leaves the disk (its position at t_max if it never does)."""
-        dh = jax.grad(lambda q: index_squared(f, q, f_kwargs))
+        dh = jax.grad(lambda q: index_squared(f, q))
 
         def rhs(state):
             r, p = state
@@ -125,8 +125,8 @@ class GRINLens:
         return jax.vmap(trace)(self.r0, self.p0)
 
     @eqx.filter_jit
-    def __call__(self, f: Callable[..., Float[Array, "1"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "1"]]) -> Scalar:
         """scale * mean |exit point - focus|^2 over the fan."""
-        e = self.exit_points(f, **f_kwargs)
+        e = self.exit_points(f)
         miss = jnp.sum(jnp.square(e - self.focus), axis=-1)
         return self.scale * jnp.mean(jnp.where(jnp.isfinite(miss), miss, 4.0))

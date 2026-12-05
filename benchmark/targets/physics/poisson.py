@@ -68,15 +68,15 @@ class PoissonControl:
         J = 0.5 * h2 * jnp.sum(jnp.square(v - self.vd)) + 0.5 * self.alpha * h2 * jnp.sum(jnp.square(m))
         return J / self.J0
 
-    def optimal_u(self, x: Float[Array, "2"], **_) -> Float[Array, "1"]:
+    def optimal_u(self, x: Float[Array, "2"]) -> Float[Array, "1"]:
         """The exact discrete optimum as a candidate u (a multiple of v_d), for the tests."""
         lam = self.lam[3, 0]  # mode (4, 1)
         coef = lam / (1 + self.alpha * lam**2) / self.scale
         return (coef * desired_state((x + 1) / 2))[None]
 
     @eqx.filter_jit
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        u = jax.vmap(lambda x: f(x, **f_kwargs))(self.x)[:, 0]
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
+        u = jax.vmap(lambda x: f(x))(self.x)[:, 0]
         # clip only guards against non-finite candidates, far outside the prior's range
         u = jnp.clip(jnp.nan_to_num(u), -1e6, 1e6)
         return self.cost(self.scale * u.reshape(self.n - 1, self.n - 1))

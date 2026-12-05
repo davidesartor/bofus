@@ -65,16 +65,18 @@ import bofus
 
 xs = jnp.linspace(0.0, 2 * jnp.pi, 64)[:, None]
 
-def objective(u, **kw):  # u(x, **kw) evaluates the candidate at a point x of shape (d,)
-    values = jax.vmap(lambda x: u(x, **kw)[0])(xs)
+def objective(u):  # u(x) evaluates the candidate at a point x of shape (d,)
+    values = jax.vmap(lambda x: u(x)[0])(xs)
     return jnp.mean((values - jnp.sin(xs[:, 0])) ** 2)
 
-result = bofus.minimize(objective, d=1, k=1, budget=64, x_range=(0.0, 2 * jnp.pi))
+result = bofus.minimize(objective, d=1, k=1, budget=64, x_range=(0.0, 2 * jnp.pi), periodic=(True,))
 print(result.best_y)  # result.best_f is the best RBF mixture found
 ```
 
-Options include `periodic` (dimensions that wrap), `distance="rkhs" | "l2"`, `fixed_l` (one shared
-lengthscale instead of per-atom ones), `m` (atoms), `batch_size`, `resume` and `callback`.
+Candidates are `bofus.rkhs.RBFMixture`s that carry their box and periodic dimensions. Options
+include `representation="free" | "fixed"`, `geometry="rkhs" | "l2" | "ard"`, `sampler="prior" |
+"uniform"`, `fixed_l` (one shared lengthscale instead of per-atom ones), `m` (atoms), `n_init`,
+`raw_samples`, `num_restarts`, `include_zero` and `callback`.
 
 ## Running
 

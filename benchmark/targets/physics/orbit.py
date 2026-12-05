@@ -77,8 +77,8 @@ class OrbitTransfer:
         return -r + self.weight * jnp.sqrt(miss + eps**2)
 
     @eqx.filter_jit
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        return self.objective(self.directions(on_grid(f, self.s, **f_kwargs)))
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
+        return self.objective(self.directions(on_grid(f, self.s)))
 
 
 def solve(target: OrbitTransfer, epss=(1e-2, 1e-3, 1e-4, 1e-5, 1e-6), maxiter: int = 2000) -> np.ndarray:

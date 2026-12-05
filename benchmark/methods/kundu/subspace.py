@@ -33,7 +33,7 @@ from benchmark import X_RANGE, Oracle
 
 def sample_rho(key: Key, oracle: Oracle, n: int, m: int) -> rkhs.RBFMixture:
     """n iid draws from rho, the function-space prior, shape (n, k, m, d)."""
-    return rkhs.RBFMixture.sample(key, (n, oracle.k, m, oracle.d), X_RANGE)
+    return rkhs.RBFMixture.sample(key, (n, oracle.k, m, oracle.d), X_RANGE, periodic=oracle.periodic)
 
 
 def take(f: rkhs.RBFMixture, idx) -> rkhs.RBFMixture:
@@ -41,22 +41,22 @@ def take(f: rkhs.RBFMixture, idx) -> rkhs.RBFMixture:
 
 
 def gram(
-    f1: rkhs.RBFMixture, f2: rkhs.RBFMixture, oracle: Oracle, batch_size: int = 32
+    f1: rkhs.RBFMixture, f2: rkhs.RBFMixture, batch_size: int = 32
 ) -> Float[Array, "n1 n2"]:
     """L2(box)^k inner products <f1_i, f2_j> for f1 (n1, k, m1, d) and f2 (n2, k, m2, d)."""
 
     def one(a: rkhs.RBFMixture, b: rkhs.RBFMixture):
         # a (k, m1, d), b (k, m2, d): sum of the k component inner products
-        return jnp.sum(rkhs.inner(a, b, None, X_RANGE, oracle.periodic))
+        return jnp.sum(rkhs.inner(a, b, None))
 
     row = jax.vmap(one, in_axes=(None, 0))  # one f1_i against every f2_j
     return jax.lax.map(lambda a: row(a, f2), f1, batch_size=batch_size)
 
 
-def coordinates(Q: rkhs.RBFMixture, M: rkhs.RBFMixture, oracle: Oracle) -> np.ndarray:
+def coordinates(Q: rkhs.RBFMixture, M: rkhs.RBFMixture) -> np.ndarray:
     """Coefficients of the L2 projections of M onto span(Q): (Q*Q)^-1 Q*M, shape (n_M, K)."""
-    QQ = np.asarray(gram(Q, Q, oracle))
-    QM = np.asarray(gram(Q, M, oracle))
+    QQ = np.asarray(gram(Q, Q))
+    QM = np.asarray(gram(Q, M))
     return np.linalg.lstsq(QQ, QM, rcond=None)[0].T
 
 
@@ -64,7 +64,7 @@ def combine(Q: rkhs.RBFMixture, c: Float[Array, "K"]) -> rkhs.RBFMixture:
     """sum_i c_i q_i for Q of shape (K, k, m, d), as one mixture (k, K m, d)."""
     K, k, m, d = Q.l.shape
     stack = lambda z: jnp.moveaxis(z, 0, 1).reshape(k, K * m, *z.shape[3:])  # noqa: E731
-    return rkhs.RBFMixture(stack(Q.l), stack(Q.x), stack(c[:, None, None] * Q.a))
+    return Q.replace(l=stack(Q.l), x=stack(Q.x), a=stack(c[:, None, None] * Q.a))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -88,7 +88,7 @@ def fd_gradients(
     Returns the basis (k, m_grad, d) as a mixture with zero amplitudes and C of shape (B, k, m_grad).
     """
     k = oracle.k
-    phi = bofus.fixed_basis(key, oracle.d, k, m_grad, X_RANGE)  # zero amplitudes
+    phi = bofus.fixed_basis(key, oracle.d, k, m_grad, X_RANGE, oracle.periodic)  # zero amplitudes
     B, _, m = base.a.shape
 
     # base atoms and basis atoms in one mixture, so all probes share a shape (one compile)
@@ -96,11 +96,11 @@ def fd_gradients(
     D = np.zeros((B, k, m_grad))
     for b in range(B):
         u = take(base, b)
-        probe = rkhs.RBFMixture(cat(u.l, phi.l), cat(u.x, phi.x), cat(u.a, phi.a))
+        probe = u.replace(l=cat(u.l, phi.l), x=cat(u.x, phi.x), a=cat(u.a, phi.a))
         y0 = oracle(probe)
         for i in range(k):
             for j in range(m_grad):
-                yj = oracle(probe._replace(a=probe.a.at[i, m + j].add(step)))
+                yj = oracle(probe.replace(a=probe.a.at[i, m + j].add(step)))
                 D[b, i, j] = (yj - y0) / step
     D[~np.isfinite(D)] = 0.0  # a failed probe carries no derivative information
 
@@ -108,16 +108,16 @@ def fd_gradients(
     C = np.zeros_like(D)
     for i in range(k):
         # m_grad single-atom functions, shape (m_grad, 1 output, 1 atom, d)
-        atoms = rkhs.RBFMixture(
-            phi.l[i, :, None, None, :], phi.x[i, :, None, None, :], jnp.ones((m_grad, 1, 1))
+        atoms = phi.replace(
+            l=phi.l[i, :, None, None, :], x=phi.x[i, :, None, None, :], a=jnp.ones((m_grad, 1, 1))
         )
-        Ki = np.asarray(gram(atoms, atoms, oracle))
+        Ki = np.asarray(gram(atoms, atoms))
         C[:, i, :] = np.linalg.lstsq(Ki, D[:, i, :].T, rcond=1e-10)[0].T
     return phi, C
 
 
 def active_subspace(
-    phi: rkhs.RBFMixture, C: np.ndarray, oracle: Oracle, rel_tol: float = 1e-10
+    phi: rkhs.RBFMixture, C: np.ndarray, rel_tol: float = 1e-10
 ) -> tuple[rkhs.RBFMixture, np.ndarray]:
     """Eigenfunctions of C_B = (1/B) sum_b g_b (x) g_b by the Gram trick (Lemma 1):
     Gamma = G*G, Gamma v_i = sigma_i v_i, w_i = G v_i / sqrt(sigma_i), in decreasing order.
@@ -125,21 +125,22 @@ def active_subspace(
     eigenvalues of Gamma / B (those of C_B), all of them.
     """
     B, k, m = C.shape
-    grads = rkhs.RBFMixture(
-        jnp.broadcast_to(phi.l, (B, k, m, oracle.d)),
-        jnp.broadcast_to(phi.x, (B, k, m, oracle.d)),
-        jnp.asarray(C),
+    d = phi.x.shape[-1]
+    grads = phi.replace(
+        l=jnp.broadcast_to(phi.l, (B, k, m, d)),
+        x=jnp.broadcast_to(phi.x, (B, k, m, d)),
+        a=jnp.asarray(C),
     )
-    Gamma = np.asarray(gram(grads, grads, oracle))
+    Gamma = np.asarray(gram(grads, grads))
     Gamma = 0.5 * (Gamma + Gamma.T)
     sigma, V = np.linalg.eigh(Gamma)
     sigma, V = sigma[::-1], V[:, ::-1]  # decreasing
     pos = sigma > rel_tol * max(sigma[0], 0.0) if sigma[0] > 0 else np.zeros_like(sigma, bool)
     W = (V[:, pos] / np.sqrt(sigma[pos])).T @ C.reshape(B, -1)  # (n_pos, k m)
-    eig = rkhs.RBFMixture(
-        jnp.broadcast_to(phi.l, (W.shape[0], k, m, oracle.d)),
-        jnp.broadcast_to(phi.x, (W.shape[0], k, m, oracle.d)),
-        jnp.asarray(W.reshape(-1, k, m)),
+    eig = phi.replace(
+        l=jnp.broadcast_to(phi.l, (W.shape[0], k, m, d)),
+        x=jnp.broadcast_to(phi.x, (W.shape[0], k, m, d)),
+        a=jnp.asarray(W.reshape(-1, k, m)),
     )
     return eig, np.maximum(sigma, 0.0) / B
 

@@ -105,10 +105,10 @@ class Drum:
         self.T, self.dT, self.dtheta = T, dT, dtheta
         self.n_basis = len(order) * J
 
-    def assemble(self, f: Callable, f_kwargs: dict) -> tuple[Float[Array, "n n"], Float[Array, "n n"], Scalar]:
+    def assemble(self, f: Callable) -> tuple[Float[Array, "n n"], Float[Array, "n n"], Scalar]:
         """Stiffness and mass matrices of the pulled-back problem, and the domain area."""
         x = jnp.asarray(self.theta_x)[:, None]
-        u, du = jax.vmap(jax.value_and_grad(lambda x: f(x, **f_kwargs)[0]))(x)
+        u, du = jax.vmap(jax.value_and_grad(lambda x: f(x)[0]))(x)
         log_rho = self.gamma * u
         w = self.gamma * du[:, 0] / jnp.pi  # d log rho / d theta
         rho2 = jnp.exp(2 * (log_rho - jnp.max(log_rho)))  # scale-free, rescaled to area pi below
@@ -129,15 +129,15 @@ class Drum:
         mass = kron(self.S_mass, th_mass)
         return stiff, mass, area
 
-    def eigenvalues(self, f: Callable, **f_kwargs) -> Float[Array, "n"]:
+    def eigenvalues(self, f: Callable) -> Float[Array, "n"]:
         """Ritz values of the domain rescaled to area pi, ascending."""
-        stiff, mass, area = self.assemble(f, f_kwargs)
+        stiff, mass, area = self.assemble(f)
         L = jnp.linalg.cholesky(mass)
         A = jax.scipy.linalg.solve_triangular(L, stiff, lower=True)
         A = jax.scipy.linalg.solve_triangular(L, A.T, lower=True)
         return jnp.linalg.eigvalsh((A + A.T) / 2) * area / jnp.pi
 
     @eqx.filter_jit
-    def __call__(self, f: Callable[..., Float[Array, "1"]], **f_kwargs) -> Scalar:
-        lam = self.eigenvalues(f, **f_kwargs)[self.which - 1]
+    def __call__(self, f: Callable[..., Float[Array, "1"]]) -> Scalar:
+        lam = self.eigenvalues(f)[self.which - 1]
         return jnp.where(jnp.isfinite(lam), lam, 1e6)

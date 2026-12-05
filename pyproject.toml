@@ -71,6 +71,6 @@ url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
 [tool.pytest.ini_options]
-# benchmark/ is not installed: import it from the repository root; tests share helpers by module name
-pythonpath = [".", "tests/bofus"]
+# benchmark/ and tests/helpers.py are not installed: import them from the repository root
+pythonpath = ["."]
 testpaths = ["tests"]

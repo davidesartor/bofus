@@ -3,8 +3,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from test_acquisition import BOX
-from test_targets import random_functions
+from tests.helpers import random_functions
 
 from benchmark.targets import TARGETS
 from benchmark.targets.physics import Column, Goddard, OrbitTransfer
@@ -29,10 +28,10 @@ def targets():
 def test_random_draws_are_finite_deterministic_and_not_better(targets, name, seed):
     t = targets[name]
     assert t.d == 1
-    ys = jnp.array([t(f, x_range=BOX) for f in draws(t, seed=seed)])
+    ys = jnp.array([t(f) for f in draws(t, seed=seed)])
     assert bool(jnp.isfinite(ys).all())
     f = draws(t, n=1, seed=seed)[0]
-    assert float(t(f, x_range=BOX)) == float(t(f, x_range=BOX))
+    assert float(t(f)) == float(t(f))
     # random candidates are well above the optimum / reference
     assert bool((ys > t.reference + 0.05).all())
 
@@ -42,13 +41,13 @@ def test_extreme_candidates_stay_finite(targets, name):
     t = targets[name]
     f = draws(t, n=1)[0]
     for c in [0.0, 1e3, -1e3, 1e30]:  # same pytree structure, compiled once
-        assert bool(jnp.isfinite(t(f._replace(a=c * f.a), x_range=BOX)))
+        assert bool(jnp.isfinite(t(f.replace(a=c * f.a))))
 
 
 def test_column_uniform_and_keller():
     t = Column("pinned")
     assert t.optimum == t.reference == pytest.approx(-4 / 3)
-    assert float(t(lambda x, **_: jnp.zeros(1))) == pytest.approx(-1.0, abs=1e-9)
+    assert float(t(lambda x: jnp.zeros(1))) == pytest.approx(-1.0, abs=1e-9)
     # uniform loads: pi^2 (pinned) and 4 pi^2 (clamped)
     assert t.p_uniform == pytest.approx(np.pi**2, rel=1e-6)
     assert Column("clamped").p_uniform == pytest.approx(4 * np.pi**2, rel=1e-6)
@@ -76,7 +75,7 @@ def test_goddard_shooting_reaches_cops():
     y = float(t(interpolant(t.s, u)))
     assert y == pytest.approx(t.reference, abs=0.01)  # 1e-5 in altitude
     # full thrust from the start is close, but worse
-    assert t.reference + 0.1 < float(t(lambda x, **_: jnp.full(1, 20.0))) < t.reference + 1.0
+    assert t.reference + 0.1 < float(t(lambda x: jnp.full(1, 20.0))) < t.reference + 1.0
 
 
 def test_orbit_optimization_reaches_bryson_ho():

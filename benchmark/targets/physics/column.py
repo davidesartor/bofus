@@ -100,8 +100,8 @@ class Column:
         return self._loads(self.area(u), m) / self.p_uniform
 
     @eqx.filter_jit
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        return -self.ratios(on_grid(f, self.s, **f_kwargs)[:, 0])[0]
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
+        return -self.ratios(on_grid(f, self.s)[:, 0])[0]
 
 
 def solve(target: Column, betas=(50.0, 200.0, 1e3, 5e3, 2e4), maxiter: int = 2000) -> np.ndarray:

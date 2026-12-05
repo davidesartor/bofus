@@ -75,9 +75,9 @@ class RayleighRitz:
         return (kinetic + potential + self.eps * self.fallback) / (norm + self.eps)
 
     @eqx.filter_jit
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         """Rayleigh quotient of psi = window * f in units of energy_unit."""
-        return self.energy(lambda s: self.window(s) * f(s, **f_kwargs)[0]) / self.energy_unit
+        return self.energy(lambda s: self.window(s) * f(s)[0]) / self.energy_unit
 
 
 def shen_basis(n_modes: int, s: Float[Array, "q"]) -> tuple[np.ndarray, np.ndarray]:

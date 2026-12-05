@@ -51,7 +51,7 @@ def run_rand(
     inds_start = rng.choice(n_pool, oracle.n_init, replace=False)
     u_inds = rng.choice(n_pool, R, replace=False)  # independent of inds_start, as in bo.py
     Q = take(pool, u_inds)
-    coords = coordinates(Q, pool, oracle)
+    coords = coordinates(Q, pool)
     ax_loop(oracle, Q, coords[inds_start], radius(coords, rad_scale), seed)
 
 
@@ -95,7 +95,7 @@ def run_asm(
     inds_start = rng.choice(max(n_grad, oracle.n_init), oracle.n_init, replace=False)
     phi, C = fd_gradients(oracle, base, m_grad, step, key_basis)
 
-    eig, lam = active_subspace(phi, C, oracle)
+    eig, lam = active_subspace(phi, C)
     n_pos = eig.a.shape[0]
     if n_pos == 0:
         raise RuntimeError("kundu_asm: every estimated gradient vanishes, no subspace to search")
@@ -108,5 +108,5 @@ def run_asm(
     R = min(int(R), n_pos)  # fewer positive eigenvalues than R: search all of them
 
     Q = take(eig, jnp.arange(R))
-    coords = coordinates(Q, pool, oracle)  # = <q_i, m> since the q_i are orthonormal
+    coords = coordinates(Q, pool)  # = <q_i, m> since the q_i are orthonormal
     ax_loop(oracle, Q, coords[inds_start], radius(coords, rad_scale), seed)

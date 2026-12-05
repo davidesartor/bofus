@@ -5,8 +5,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from test_acquisition import BOX
-from test_targets import random_functions
+from tests.helpers import random_functions
 
 from benchmark.targets import TARGETS
 from benchmark.targets.physics import PhaseGrating, PoissonControl, Topology
@@ -23,23 +22,19 @@ def named(request):
 
 def draws(target, n=4, seeds=(0, 1, 2)):
     for seed in seeds:
-        fs = random_functions(n, target.d, seed=seed)
+        fs = random_functions(n, target.d, seed=seed, periodic=getattr(target, "periodic", None))
         for i in range(n):
             yield jax.tree.map(lambda z: z[i], fs)
-
-
-def kwargs(target):
-    return dict(x_range=BOX, periodic=getattr(target, "periodic", None))
 
 
 def test_random_draws_are_finite_deterministic_and_not_better_than_the_optimum(named):
     target = named
     ys = []
     for f in draws(target):
-        y = float(target(f, **kwargs(target)))
+        y = float(target(f))
         assert np.isfinite(y)
         ys.append(y)
-    assert float(target(f, **kwargs(target))) == ys[-1]
+    assert float(target(f)) == ys[-1]
     best = target.optimum if target.optimum is not None else target.reference
     assert min(ys) > best
     # random candidates leave O(1)-O(10) regret
@@ -49,16 +44,16 @@ def test_random_draws_are_finite_deterministic_and_not_better_than_the_optimum(n
 def test_targets_are_finite_on_extreme_candidates(named):
     target = named
     for c in [0.0, 1e8, -1e8, np.nan]:
-        y = target(lambda x, **_: jnp.full(1, c), **kwargs(target))
+        y = target(lambda x: jnp.full(1, c))
         assert np.isfinite(float(y))
 
 
 def test_evaluation_is_fast(named):
     target = named
     f = next(draws(target, n=1, seeds=(3,)))
-    target(f, **kwargs(target))
+    target(f)
     t0 = time.perf_counter()
-    jax.block_until_ready(target(f, **kwargs(target)))
+    jax.block_until_ready(target(f))
     assert time.perf_counter() - t0 < 1.0
 
 
@@ -78,12 +73,12 @@ def test_gori_phase_is_the_equal_order_triplicator():
 def test_triplicator_reaches_its_optimum():
     t = PhaseGrating(d=1, M=3)
     assert t.periodic == (True,)
-    y = float(t(lambda x, **_: gori_phase(x)))
+    y = float(t(lambda x: gori_phase(x)))
     # the pixelated grating loses sinc(1 / 256)^2 ~ 5e-5 relative efficiency
     assert t.optimum < y < t.optimum + 1e-4
     # a phase offset and a period shift change nothing; perturbations only hurt
-    assert float(t(lambda x, **_: gori_phase(x) + 1.0)) == pytest.approx(y, abs=1e-10)
-    assert float(t(lambda x, **_: gori_phase(x) + 0.1 * jnp.sin(jnp.pi * x))) > y
+    assert float(t(lambda x: gori_phase(x) + 1.0)) == pytest.approx(y, abs=1e-10)
+    assert float(t(lambda x: gori_phase(x) + 0.1 * jnp.sin(jnp.pi * x))) > y
 
 
 def test_pixel_efficiencies_match_the_binary_grating():
@@ -97,7 +92,7 @@ def test_pixel_efficiencies_match_the_binary_grating():
 def test_spot_array_reference_beats_the_separable_triplicator():
     t = PhaseGrating(d=2, M=3)
     assert t.optimum is None and t.periodic == (True, True)
-    separable = lambda x, **_: gori_phase(x[:1]) + gori_phase(x[1:])
+    separable = lambda x: gori_phase(x[:1]) + gori_phase(x[1:])
     y = float(t(separable))
     # 64 pixels per axis lose sinc(1 / 64)^2 ~ 8e-4 relative efficiency per axis
     assert -np.log(GORI_EFFICIENCY**2) < y < -np.log(GORI_EFFICIENCY**2) + 2e-3
@@ -112,7 +107,7 @@ def test_poisson_optimum_is_reached_and_matches_a_dense_solve():
     t = PoissonControl()
     assert float(t(t.optimal_u)) == pytest.approx(t.optimum, rel=1e-10)
     assert t.optimum == pytest.approx(0.02722, abs=1e-5)
-    bump = lambda x, **_: t.optimal_u(x) + 0.05 * jnp.exp(-4 * jnp.sum(x**2))[None]
+    bump = lambda x: t.optimal_u(x) + 0.05 * jnp.exp(-4 * jnp.sum(x**2))[None]
     assert float(t(bump)) > t.optimum
 
     # the same discrete problem on a coarse grid, from the dense 5-point optimality system
@@ -147,14 +142,14 @@ def test_topology_volume_is_exact_and_the_top88_design_reaches_the_reference():
     t = Topology()
     p = t.problem
     f = next(draws(t, n=1))
-    assert float(jnp.mean(t.densities(f, x_range=BOX))) == pytest.approx(0.5, abs=1e-10)
+    assert float(jnp.mean(t.densities(f))) == pytest.approx(0.5, abs=1e-10)
 
     # top88's design as a candidate: u = logit(x) / beta looked up at the element centres
     _, x, _, _ = top88(p)
     u = np.log(np.clip(x, 1e-6, 1 - 1e-6)) - np.log1p(-np.clip(x, 1e-6, 1 - 1e-6))
     u = jnp.asarray(u / t.beta)
 
-    def design(z, **_):
+    def design(z):
         ex = jnp.clip(jnp.floor((z[0] + 1) / 2 * p.nelx), 0, p.nelx - 1).astype(int)
         ey = jnp.clip(jnp.floor((1 - z[1]) / 2 * p.nely), 0, p.nely - 1).astype(int)
         return u[ey + ex * p.nely][None]

@@ -9,10 +9,10 @@ which returns the (to be minimized) objective as a float and records everything.
 oracle tells the method d, k, periodic, budget and n_init, and raises BudgetExhausted
 once the budget is spent; benchmark/run.py catches it, so a method may simply loop forever.
 
-Candidate functions are pytrees (an equinox Module or NamedTuple with array leaves,
-e.g. bofus.rkhs.RBFMixture) callable as u(x, x_range=..., periodic=...) -> (k,) on a
-single point x of shape (d,), and JAX-traceable. Plain Python closures work but force a
-recompile of jitted targets on every evaluation.
+Candidate functions are pytrees (an equinox Module with array leaves, e.g.
+bofus.rkhs.RBFMixture, which carries its box X_RANGE and the periodic dims as static fields)
+callable as u(x) -> (k,) on a single point x of shape (d,), and JAX-traceable. Plain Python
+closures work but force a recompile of jitted targets on every evaluation.
 """
 
 import jax

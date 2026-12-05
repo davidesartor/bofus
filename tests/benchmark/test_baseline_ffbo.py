@@ -4,7 +4,7 @@ import jax.random as jr
 import numpy as np
 import pytest
 
-from benchmark import X_RANGE, BudgetExhausted, Oracle
+from benchmark import BudgetExhausted, Oracle
 from benchmark.methods import METHODS
 from benchmark.targets import TARGETS
 
@@ -18,7 +18,7 @@ def test_ffbo_spends_the_budget(target):
     assert np.all(np.isfinite(oracle.ys))
     # the candidates evaluate under JAX to finite values of the right shape
     u = oracle.candidates[-1]
-    y = u(jnp.zeros(oracle.d), x_range=X_RANGE, periodic=oracle.periodic)
+    y = u(jnp.zeros(oracle.d))
     assert y.shape == (oracle.k,) and jnp.all(jnp.isfinite(y))
 
 
@@ -32,7 +32,7 @@ def test_frechet_gradient_matches_finite_differences():
         key, (k, M, d), (-1.0, 1.0), (1e-3, 2.0), (-3.0, 3.0)
     )
     xq = jr.uniform(jr.key(1), (128, d), minval=-1.0, maxval=1.0)
-    R = ffgp.l2_root(atoms, xq, (-1.0, 1.0), None)
+    R = ffgp.l2_root(atoms, xq)
     Thetas = jr.normal(jr.key(2), (n, k, M + 1))
     y = jr.normal(jr.key(3), (n,))
     mask = jnp.arange(n) < n - 1  # one padded row

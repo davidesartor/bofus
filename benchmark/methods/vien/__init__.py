@@ -237,19 +237,19 @@ def run(
     key_l, key_init, key = jr.split(key, 3)
 
     # RKHS bandwidth l1: the coverage lengthscale of our prior for m atoms (shared basis rule)
-    l1 = jnp.asarray(bofus.fixed_basis(key_l, d, k, m, X_RANGE).l[0, 0])
+    l1 = jnp.asarray(bofus.fixed_basis(key_l, d, k, m, X_RANGE, oracle.periodic).l[0, 0])
 
     Xs, As, ys = [], [], []
 
     def evaluate(x, a):
-        u = rkhs.RBFMixture(jnp.broadcast_to(l1, x.shape), x, a)
+        u = rkhs.RBFMixture(jnp.broadcast_to(l1, x.shape), x, a, X_RANGE, oracle.periodic)
         y = oracle(u)  # raises BudgetExhausted when done
         Xs.append(np.asarray(x))
         As.append(np.asarray(a))
         ys.append(y)
 
     # initial design: our prior's centres and amplitudes, re-expressed in H_k (bandwidth l1)
-    design = rkhs.RBFMixture.sample(key_init, (oracle.n_init, k, m, d), X_RANGE)
+    design = rkhs.RBFMixture.sample(key_init, (oracle.n_init, k, m, d), X_RANGE, periodic=oracle.periodic)
     for i in range(oracle.n_init):
         evaluate(design.x[i], design.a[i])
 

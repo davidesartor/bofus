@@ -37,7 +37,7 @@ def run(key: Key, oracle: Oracle, m: int = 16, num_threads: int | None = 1) -> N
 
     if num_threads is not None:
         torch.set_num_threads(num_threads)
-    basis = bofus.fixed_basis(jr.fold_in(key, 0), oracle.d, oracle.k, m, X_RANGE)
+    basis = bofus.fixed_basis(jr.fold_in(key, 0), oracle.d, oracle.k, m, X_RANGE, oracle.periodic)
     k = oracle.k
     dim = k * m
     seed = int(jr.randint(jr.fold_in(key, 1), (), 0, 2**31 - 1))
@@ -51,7 +51,7 @@ def run(key: Key, oracle: Oracle, m: int = 16, num_threads: int | None = 1) -> N
     def evaluate(x) -> None:
         x = x.detach().reshape(dim)
         a = jnp.asarray(x.cpu().numpy().reshape(k, m))
-        y = oracle(basis._replace(a=a))  # raises BudgetExhausted, the harness catches it
+        y = oracle(basis.replace(a=a))  # raises BudgetExhausted, the harness catches it
         X.append(x)
         Y.append(-y)
 

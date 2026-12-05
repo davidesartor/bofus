@@ -96,9 +96,9 @@ class PulseControl:
         self.t = self.dt * (jnp.arange(n_steps) + 0.5)
         self.s = 2 * self.t / duration - 1
 
-    def pulses_at(self, f: Callable[..., Float[Array, "2"]], **f_kwargs) -> Float[Array, "n 2"]:
+    def pulses_at(self, f: Callable[..., Float[Array, "2"]]) -> Float[Array, "n 2"]:
         """Bounded amplitudes (u_x, u_y) at the step midpoints."""
-        return self.omega_max * jnp.tanh(jax.vmap(lambda s: f(s[None], **f_kwargs))(self.s))
+        return self.omega_max * jnp.tanh(jax.vmap(lambda s: f(s[None]))(self.s))
 
     def infidelity(self, ux: Float[Array, "n"], uy: Float[Array, "n"]) -> Scalar:
         """1 - F for pulse samples at the step midpoints, clipped at 0 against rounding."""
@@ -106,8 +106,8 @@ class PulseControl:
         return jnp.maximum(1.0 - self.fidelity(u), 0.0)
 
     @eqx.filter_jit
-    def __call__(self, f: Callable[..., Float[Array, "2"]], **f_kwargs) -> Scalar:
-        u = self.pulses_at(f, **f_kwargs)
+    def __call__(self, f: Callable[..., Float[Array, "2"]]) -> Scalar:
+        u = self.pulses_at(f)
         return self.infidelity(u[:, 0], u[:, 1])
 
 
@@ -162,7 +162,7 @@ def circular_pi_pulse(target: PulseControl) -> Callable[..., Float[Array, "2"]]:
     """Candidate whose pulses are (pi / T)(cos delta t, sin delta t): a pi rotation in the rotating frame."""
     amplitude = np.pi / target.duration
 
-    def f(s, **_):
+    def f(s):
         t = target.duration * (s[0] + 1) / 2
         u = amplitude * jnp.stack([jnp.cos(target.delta * t), jnp.sin(target.delta * t)])
         return jnp.arctanh(u / target.omega_max)
@@ -189,7 +189,7 @@ def drag_pulse(
     rate = stark / alpha * np.asarray(omega(ts)) ** 2
     phase = np.concatenate([[0.0], np.cumsum((rate[1:] + rate[:-1]) / 2 * np.diff(ts))])
 
-    def f(s, **_):
+    def f(s):
         t = T * (s[0] + 1) / 2
         envelope = (omega(t) + 1j * beta * jax.grad(omega)(t) / alpha) * jnp.exp(1j * jnp.interp(t, ts, phase))
         u = jnp.stack([envelope.real, envelope.imag])

@@ -116,10 +116,8 @@ class Posterior(NamedTuple):
 @eqx.filter_jit
 def pairwise_squared_distance(
     l0: Float[Array, "d"] | None,
-    x_range: rkhs.XRange,
     f1: rkhs.RBFMixture["n1 o m d"],
     f2: Optional[rkhs.RBFMixture["n2 o m d"]] = None,
-    periodic: tuple[bool, ...] | None = None,
 ) -> Float[Array, "n1 n2 o"]:
     """Squared distances between two sets of functions, per output.
     Distances live in the rkhs of ambient lengthscale l0, in L2 on the box if l0 is None.
@@ -129,7 +127,7 @@ def pairwise_squared_distance(
 
     f1 = jax.tree.map(lambda z: z[:, None], f1)
     f2 = jax.tree.map(lambda z: z[None, :], f2)
-    d2 = rkhs.distance(f1, f2, l0, x_range, periodic) ** 2
+    d2 = rkhs.distance(f1, f2, l0) ** 2
 
     # floating point arithmetic is not guaranteed to cancel out
     if should_fill_diag:

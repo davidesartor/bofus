@@ -5,7 +5,6 @@ import jax.scipy as jsp
 import pytest
 
 from bofus.acquisition import boltzmann_select, log_expected_improvement, suggest
-from bofus.rkhs import RBFMixture
 
 
 def naive_log_ei(mu, sigma, y_best):
@@ -80,14 +79,3 @@ def test_suggest_stays_in_the_box_and_beats_the_data():
     assert z.shape == (2,) and bool(jnp.all((z >= lo) & (z <= hi)))
     assert float(jnp.min(jnp.sum(jnp.square(Z - z), axis=-1))) > 1e-8
 
-
-# ---- helpers shared with the benchmark tests ----
-
-L_RANGE = (jnp.array(0.05**2), jnp.array(0.4**2))
-A_RANGE = (jnp.array(-3.0), jnp.array(3.0))
-BOX = (-1.0, 1.0)
-
-
-def sample_functions(key, shape, l_range=L_RANGE):
-    """Mixtures from the prior."""
-    return RBFMixture.sample(key, shape, BOX, l_range, A_RANGE)

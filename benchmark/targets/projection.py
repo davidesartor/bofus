@@ -32,8 +32,8 @@ class Projection:
         self.y = (y - self.shift) / self.scale
 
     @eqx.filter_jit
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         """Quadrature estimate of ||tanh(f) - profile||_L2 on the unit box."""
         # quadrature points live on the unit box, f on [-1, 1]
-        fx = jnp.tanh(jax.vmap(lambda x: f(x, **f_kwargs))(2 * self.x - 1)[:, 0])
+        fx = jnp.tanh(jax.vmap(lambda x: f(x))(2 * self.x - 1)[:, 0])
         return jnp.sqrt(jnp.mean(jnp.square(fx - self.y)))

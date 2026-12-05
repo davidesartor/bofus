@@ -20,7 +20,7 @@ def run(
     geometry, fixed_l gives the NeurIPS method, sampler="uniform" draws free atoms uniformly
     in the parameter box instead of from the function-space prior."""
     bofus.minimize(
-        lambda u, **kw: oracle(u),
+        oracle,
         oracle.d,
         oracle.k,
         oracle.budget,

@@ -211,7 +211,7 @@ class Pendulum:
             ]
         ).T
 
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
@@ -228,7 +228,7 @@ class Pendulum:
                         self.low,
                         self.high,
                     )
-                u = f(x, **f_kwargs)
+                u = f(x)
                 action = squash(u, env.action_space.low, env.action_space.high)
                 obs, reward, terminated, truncated, _ = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
@@ -268,7 +268,7 @@ class MountainCarContinuous:
             ]
         ).T
 
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         track = lambda position: np.array([position, env.unwrapped._height(position)])
@@ -282,7 +282,7 @@ class MountainCarContinuous:
                     x = normalized_time(step, env.spec.max_episode_steps)
                 else:
                     x = rescale(obs, self.low, self.high)
-                u = f(x, **f_kwargs)
+                u = f(x)
                 action = squash(u, env.action_space.low, env.action_space.high)
                 obs, reward, terminated, truncated, _ = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
@@ -336,7 +336,7 @@ class LunarLanderContinuous:
             ]
         ).T
 
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         # gym's shaping potential without the leg contacts: distance, speed and tilt
@@ -350,7 +350,7 @@ class LunarLanderContinuous:
                     x = normalized_time(step, env.spec.max_episode_steps)
                 else:
                     x = rescale(obs, self.low, self.high)
-                u = f(x, **f_kwargs)
+                u = f(x)
                 action = squash(u, env.action_space.low, env.action_space.high)
                 previous = obs
                 obs, reward, terminated, truncated, _ = env.step(action)
@@ -410,7 +410,7 @@ class BipedalWalker:
             ]
         ).T
 
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
@@ -422,7 +422,7 @@ class BipedalWalker:
                     x = normalized_time(step, env.spec.max_episode_steps)
                 else:
                     x = rescale(obs, self.low, self.high)
-                u = f(x, **f_kwargs)
+                u = f(x)
                 action = squash(u, env.action_space.low, env.action_space.high)
                 obs, reward, terminated, truncated, _ = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
@@ -479,7 +479,7 @@ class BipedalWalkerHardcore:
             ]
         ).T
 
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
@@ -491,7 +491,7 @@ class BipedalWalkerHardcore:
                     x = normalized_time(step, env.spec.max_episode_steps)
                 else:
                     x = rescale(obs, self.low, self.high)
-                u = f(x, **f_kwargs)
+                u = f(x)
                 action = squash(u, env.action_space.low, env.action_space.high)
                 obs, reward, terminated, truncated, _ = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
@@ -540,7 +540,7 @@ class InvertedPendulum:
             ]
         ).T
 
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
@@ -552,7 +552,7 @@ class InvertedPendulum:
                     x = normalized_time(step, env.spec.max_episode_steps)
                 else:
                     x = rescale(obs, self.low, self.high)
-                u = f(x, **f_kwargs)
+                u = f(x)
                 action = squash(u, env.action_space.low, env.action_space.high)
                 obs, reward, terminated, truncated, _ = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
@@ -601,7 +601,7 @@ class InvertedDoublePendulum:
             ]
         ).T
 
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
@@ -620,7 +620,7 @@ class InvertedDoublePendulum:
                         self.low,
                         self.high,
                     )
-                u = f(x, **f_kwargs)
+                u = f(x)
                 action = squash(u, env.action_space.low, env.action_space.high)
                 obs, reward, terminated, truncated, info = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
@@ -670,7 +670,7 @@ class Reacher:
             ]
         ).T
 
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
@@ -687,7 +687,7 @@ class Reacher:
                     x = rescale(
                         np.array([theta_1, theta_2, *rest]), self.low, self.high
                     )
-                u = f(x, **f_kwargs)
+                u = f(x)
                 # gear 200 makes |a| = 1 spin the arm at ~130 rad/s, a good reach needs ~0.02
                 action = squash(
                     u, 0.1 * env.action_space.low, 0.1 * env.action_space.high
@@ -737,7 +737,7 @@ class Swimmer:
             ]
         ).T
 
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
@@ -749,7 +749,7 @@ class Swimmer:
                     x = normalized_time(step, env.spec.max_episode_steps)
                 else:
                     x = rescale(np.r_[wrap(obs[0]), obs[1:]], self.low, self.high)
-                u = f(x, **f_kwargs)
+                u = f(x)
                 action = squash(u, env.action_space.low, env.action_space.high)
                 obs, reward, terminated, truncated, _ = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
@@ -793,7 +793,7 @@ class Hopper:
             ]
         ).T
 
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
@@ -807,7 +807,7 @@ class Hopper:
                     x = rescale(
                         np.r_[obs[0], wrap(obs[1]), obs[2:]], self.low, self.high
                     )
-                u = f(x, **f_kwargs)
+                u = f(x)
                 action = squash(u, env.action_space.low, env.action_space.high)
                 obs, reward, terminated, truncated, info = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
@@ -856,7 +856,7 @@ class Walker2d:
             ]
         ).T
 
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
@@ -870,7 +870,7 @@ class Walker2d:
                     x = rescale(
                         np.r_[obs[0], wrap(obs[1]), obs[2:]], self.low, self.high
                     )
-                u = f(x, **f_kwargs)
+                u = f(x)
                 action = squash(u, env.action_space.low, env.action_space.high)
                 obs, reward, terminated, truncated, info = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
@@ -922,7 +922,7 @@ class HalfCheetah:
             ]
         ).T
 
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
@@ -936,7 +936,7 @@ class HalfCheetah:
                     x = rescale(
                         np.r_[obs[0], wrap(obs[1]), obs[2:]], self.low, self.high
                     )
-                u = f(x, **f_kwargs)
+                u = f(x)
                 action = squash(u, env.action_space.low, env.action_space.high)
                 obs, reward, terminated, truncated, _ = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
@@ -997,7 +997,7 @@ class Pusher:
             ]
         ).T
 
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         squared_distance = lambda a, b: float(np.sum((a - b) ** 2))
@@ -1013,7 +1013,7 @@ class Pusher:
                 else:
                     # object z and goal xyz are constant
                     x = rescale(obs[:19], self.low, self.high)
-                u = f(x, **f_kwargs)
+                u = f(x)
                 # full torque flails the arm, worse than idle; random policies at 0.25 beat idling
                 action = squash(
                     u, 0.25 * env.action_space.low, 0.25 * env.action_space.high
@@ -1078,7 +1078,7 @@ class Ant:
             ]
         ).T
 
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
@@ -1090,7 +1090,7 @@ class Ant:
                     x = normalized_time(step, env.spec.max_episode_steps)
                 else:
                     x = rescale(obs, self.low, self.high)
-                u = f(x, **f_kwargs)
+                u = f(x)
                 action = squash(u, env.action_space.low, env.action_space.high)
                 obs, reward, terminated, truncated, info = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
@@ -1165,7 +1165,7 @@ class Humanoid:
             ]
         ).T
 
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
@@ -1177,7 +1177,7 @@ class Humanoid:
                     x = normalized_time(step, env.spec.max_episode_steps)
                 else:
                     x = rescale(obs, self.low, self.high)
-                u = f(x, **f_kwargs)
+                u = f(x)
                 action = squash(u, env.action_space.low, env.action_space.high)
                 obs, reward, terminated, truncated, info = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):
@@ -1249,7 +1249,7 @@ class HumanoidStandup:
             ]
         ).T
 
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         env = make_env(self.env_id, self.video_dir, self.open_loop)
 
         returns = []
@@ -1261,7 +1261,7 @@ class HumanoidStandup:
                     x = normalized_time(step, env.spec.max_episode_steps)
                 else:
                     x = rescale(obs, self.low, self.high)
-                u = f(x, **f_kwargs)
+                u = f(x)
                 action = squash(u, env.action_space.low, env.action_space.high)
                 obs, reward, terminated, truncated, _ = env.step(action)
                 if not (np.isfinite(reward) and np.isfinite(obs).all()):

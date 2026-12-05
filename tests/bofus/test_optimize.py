@@ -86,8 +86,8 @@ def test_minimize_accepts_a_user_objective_on_another_box():
     # a user objective: squared distance to sin on [0, 2 pi], checked on a grid
     xs = jnp.linspace(0.0, 2 * jnp.pi, 64)[:, None]
 
-    def objective(u, **kw):
-        values = jax.vmap(lambda x: u(x, **kw)[0])(xs)
+    def objective(u):
+        values = jax.vmap(lambda x: u(x)[0])(xs)
         return jnp.mean(jnp.square(values - jnp.sin(xs[:, 0])))
 
     result = bofus.minimize(

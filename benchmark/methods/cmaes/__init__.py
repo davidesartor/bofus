@@ -22,7 +22,7 @@ SIGMA0_FRACTION = 0.25  # pycma (fmin2 docstring): sigma0 about 1/4th of the dom
 def _setup(key: Key, oracle: Oracle, m: int):
     """The fixed basis, a sampler of uniform initial means, sigma0 and pycma options."""
     # identical across fixed-basis methods
-    basis = bofus.fixed_basis(jr.fold_in(key, 0), oracle.d, oracle.k, m, X_RANGE)
+    basis = bofus.fixed_basis(jr.fold_in(key, 0), oracle.d, oracle.k, m, X_RANGE, oracle.periodic)
     n = oracle.k * m
     lo, hi = A_RANGE
     key_seed, key_x0 = jr.split(jr.fold_in(key, 1))
@@ -47,7 +47,7 @@ def _setup(key: Key, oracle: Oracle, m: int):
 def _objective(oracle: Oracle, basis, m: int):
     def f(x) -> float:
         a = jnp.asarray(np.reshape(x, (oracle.k, m)))
-        return oracle(basis._replace(a=a))  # raises BudgetExhausted when the budget is spent
+        return oracle(basis.replace(a=a))  # raises BudgetExhausted when the budget is spent
 
     return f
 

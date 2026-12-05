@@ -66,7 +66,7 @@ def test_pairwise_squared_distance_is_symmetric_with_a_zero_diagonal():
     l_range = (jnp.array(0.01), jnp.array(1.0))
     f = rkhs.RBFMixture.sample(jr.key(0), (5, 2, 3, 2), (-1.0, 1.0), l_range)
     for l0 in (jnp.full(2, 0.005), None):
-        d2 = gp.pairwise_squared_distance(l0, (-1.0, 1.0), f)
+        d2 = gp.pairwise_squared_distance(l0, f)
         assert d2.shape == (5, 5, 2)
         assert bool(jnp.all(jnp.diagonal(d2, axis1=0, axis2=1) == 0.0))
         assert d2 == pytest.approx(jnp.swapaxes(d2, 0, 1), rel=1e-6, abs=1e-10)

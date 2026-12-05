@@ -14,9 +14,9 @@ import equinox as eqx
 from scipy.optimize import brentq
 
 
-def boundary_free(f: Callable, x: Float[Array, "n"], f_kwargs: dict) -> tuple[Float[Array, "n"], ...]:
+def boundary_free(f: Callable, x: Float[Array, "n"]) -> tuple[Float[Array, "n"], ...]:
     """v = u - (linear interpolant of u(-1), u(1)) and v', so v(-1) = v(1) = 0 for any u."""
-    u = lambda t: f(t[None], **f_kwargs)[0]
+    u = lambda t: f(t[None])[0]
     value, slope = jax.vmap(jax.value_and_grad(u))(x)
     lo, hi = u(jnp.array(-1.0)), u(jnp.array(1.0))
     return value - (lo * (1 - x) + hi * (1 + x)) / 2, slope - (hi - lo) / 2
@@ -48,13 +48,13 @@ class HangingChain:
         self.x, self.w = jnp.asarray(x), jnp.asarray(w)
         self.n_bisect = n_bisect
 
-    def catenary(self, x, **_):
+    def catenary(self, x):
         """The minimiser as a candidate (u = y)."""
         return (self.a * jnp.cosh(x / self.a) + self.C)
 
     @eqx.filter_jit
-    def __call__(self, f: Callable[..., Float[Array, "1"]], **f_kwargs) -> Scalar:
-        v, dv = boundary_free(f, self.x, f_kwargs)
+    def __call__(self, f: Callable[..., Float[Array, "1"]]) -> Scalar:
+        v, dv = boundary_free(f, self.x)
         length = lambda log_c: self.w @ jnp.sqrt(1 + jnp.exp(2 * log_c) * dv**2)
 
         def bisect(bounds, _):
@@ -110,13 +110,13 @@ class SoapFilm:
         x, w = np.polynomial.legendre.leggauss(n_quad)
         self.x, self.w = jnp.asarray(x), jnp.asarray(w)
 
-    def catenoid(self, x, **_):
+    def catenoid(self, x):
         """The stable catenoid as a candidate, u = 2 (r / R - 1)."""
         return 2 * (self.catenoid_a * jnp.cosh(self.h * x / self.catenoid_a) / self.R - 1)
 
     @eqx.filter_jit
-    def __call__(self, f: Callable[..., Float[Array, "1"]], **f_kwargs) -> Scalar:
-        v, dv = boundary_free(f, self.x, f_kwargs)
+    def __call__(self, f: Callable[..., Float[Array, "1"]]) -> Scalar:
+        v, dv = boundary_free(f, self.x)
         v, dv = v / 2, dv / 2  # halved: prior draws then pinch about as often as not
         open_ = 1 + v > 0
         r = self.R * jnp.where(open_, 1 + v, 0.0)

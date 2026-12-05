@@ -31,21 +31,19 @@ class SpanFunction(eqx.Module):
     mixture: rkhs.RBFMixture  # (k, M, d) atoms with the coefficients as amplitudes
     offset: Float[Array, "k"]
 
-    def __call__(self, x, x_range, periodic=None) -> Float[Array, "k"]:
-        return self.mixture(x, x_range, periodic) + self.offset
+    def __call__(self, x) -> Float[Array, "k"]:
+        return self.mixture(x) + self.offset
 
 
 def span_function(atoms: rkhs.RBFMixture, theta: Float[Array, "k M+1"]) -> SpanFunction:
-    return SpanFunction(rkhs.RBFMixture(atoms.l, atoms.x, theta[:, :-1]), theta[:, -1])
+    return SpanFunction(atoms.replace(a=theta[:, :-1]), theta[:, -1])
 
 
-def l2_root(
-    atoms: rkhs.RBFMixture, xq: Float[Array, "N d"], x_range, periodic
-) -> Array:
+def l2_root(atoms: rkhs.RBFMixture, xq: Float[Array, "N d"]) -> Array:
     """R (k, M+1, M+1) with R_j^T R_j the L2 Gram matrix of atoms and constant on the quadrature."""
     l = jnp.broadcast_to(atoms.l[None], (xq.shape[0], *atoms.l.shape))
     B = jnp.exp(
-        rkhs.log_rbf(xq[:, None, None, :] - atoms.x[None], l, x_range, periodic)
+        rkhs.log_rbf(xq[:, None, None, :] - atoms.x[None], l, atoms.x_range, atoms.periodic)
     )
     B = jnp.concatenate(
         [B, jnp.ones(B.shape[:-1] + (1,), B.dtype)], axis=-1

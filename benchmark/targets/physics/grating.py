@@ -67,9 +67,9 @@ class PhaseGrating:
             eta = eta * self.sinc2.reshape(shape)
         return eta
 
-    def phase(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Float[Array, "..."]:
+    def phase(self, f: Callable[..., Float[Array, "k"]]) -> Float[Array, "..."]:
         """Pixel phases phi = u at the pixel centres, shape (n_grid,) * d."""
-        u = jax.vmap(lambda x: f(x, **f_kwargs))(self.x)[:, 0]
+        u = jax.vmap(lambda x: f(x))(self.x)[:, 0]
         return u.reshape((self.n_grid,) * self.d)
 
     def loss(self, phi: Float[Array, "..."]) -> Scalar:
@@ -78,8 +78,8 @@ class PhaseGrating:
         return -jnp.log(eta.size * jnp.min(eta) + self.eps)
 
     @eqx.filter_jit
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        phi = self.phase(f, **f_kwargs)
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
+        phi = self.phase(f)
         # nan_to_num keeps the target finite for non-finite candidates as well
         return self.loss(jnp.nan_to_num(phi, nan=0.0, posinf=0.0, neginf=0.0))
 

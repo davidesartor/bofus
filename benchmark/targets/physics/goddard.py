@@ -85,8 +85,8 @@ class Goddard:
         return -SCALE * (self.altitudes(thrust).max() - H0)
 
     @eqx.filter_jit
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
-        return self.objective(on_grid(f, self.s, **f_kwargs)[:, 0])
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
+        return self.objective(on_grid(f, self.s)[:, 0])
 
 
 def solve(target: Goddard, maxiter: int = 3000) -> np.ndarray:

@@ -4,8 +4,7 @@ import numpy as np
 import pytest
 from scipy.special import mathieu_a
 
-from test_acquisition import BOX
-from test_targets import random_functions
+from tests.helpers import random_functions
 
 from benchmark.targets import TARGETS
 from benchmark.targets.physics import (
@@ -30,41 +29,40 @@ def target(request):
 
 
 def draws(t, n=16, seed=0):
-    fs = random_functions(n, t.d, k=t.k, seed=seed)
+    fs = random_functions(n, t.d, k=t.k, seed=seed, periodic=getattr(t, "periodic", None))
     return [jax.tree.map(lambda z: z[i], fs) for i in range(n)]
 
 
 def test_random_draws_are_finite_deterministic_and_above_optimum(target):
-    kwargs = dict(x_range=BOX, periodic=getattr(target, "periodic", None))
     fs = draws(target)
-    ys = np.array([float(target(f, **kwargs)) for f in fs])
+    ys = np.array([float(target(f)) for f in fs])
     assert np.isfinite(ys).all()
     # Rayleigh quotients are variational upper bounds, infidelities are >= 0
     assert (ys >= target.optimum).all()
     # random draws stay within O(1)-O(10) regret
     assert (ys - target.optimum).max() < 20.0
-    assert float(target(fs[0], **kwargs)) == ys[0]
+    assert float(target(fs[0])) == ys[0]
 
 
 def test_extreme_candidates_stay_finite(target):
     for c in [0.0, 1e-30, 1e8, -1e8]:
-        y = float(target(lambda x, **_: jnp.full(target.k, c)))
+        y = float(target(lambda x: jnp.full(target.k, c)))
         assert np.isfinite(y) and y >= target.optimum
 
 
 @pytest.mark.parametrize("cls", GROUND, ids=lambda c: c.__name__)
 def test_ground_state_reaches_the_reference_energy(cls):
     t = cls()
-    u = lambda s, **_: (t.ground_state(s) / t.window(s))[None]
+    u = lambda s: (t.ground_state(s) / t.window(s))[None]
     assert float(t(u)) == pytest.approx(t.optimum, abs=1e-6)
     # a perturbed ground state is strictly worse
-    bumped = lambda s, **_: u(s) + 0.1 * jnp.exp(-jnp.sum((s - 0.2) ** 2) / 0.02)
+    bumped = lambda s: u(s) + 0.1 * jnp.exp(-jnp.sum((s - 0.2) ** 2) / 0.02)
     assert float(t(bumped)) > t.optimum + 1e-4
 
 
 def test_zero_wavefunction_falls_back_smoothly():
     t = DoubleWell()
-    assert float(t(lambda s, **_: jnp.zeros(1))) == pytest.approx(t.fallback / t.energy_unit)
+    assert float(t(lambda s: jnp.zeros(1))) == pytest.approx(t.fallback / t.energy_unit)
 
 
 def test_mathieu_reference_matches_plane_waves():
@@ -77,7 +75,7 @@ def test_mathieu_reference_matches_plane_waves():
 def test_ring_candidates_wrap():
     # a periodic candidate centred on the seam, where the well is, beats the same bump in the middle
     t = MathieuRing()
-    f = lambda c: (lambda s, **_: jnp.exp(-0.5 * (jnp.sin(jnp.pi * (s - c) / 2) / 0.4) ** 2))
+    f = lambda c: (lambda s: jnp.exp(-0.5 * (jnp.sin(jnp.pi * (s - c) / 2) / 0.4) ** 2))
     assert float(t(f(1.0))) < float(t(f(0.0)))
 
 

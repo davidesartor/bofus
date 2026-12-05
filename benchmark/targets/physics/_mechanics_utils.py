@@ -9,16 +9,16 @@ import scipy.optimize as so
 from jaxtyping import Array, Float
 
 
-def on_grid(f: Callable[..., Float[Array, "k"]], s: Float[Array, "n"], **f_kwargs) -> Float[Array, "n k"]:
+def on_grid(f: Callable[..., Float[Array, "k"]], s: Float[Array, "n"]) -> Float[Array, "n k"]:
     """Values of a d=1 candidate at the points s in [-1, 1]."""
-    return jax.vmap(lambda x: f(x[None], **f_kwargs))(s)
+    return jax.vmap(lambda x: f(x[None]))(s)
 
 
 def interpolant(s: Float[Array, "n"], values: Float[Array, "n k"]) -> Callable[..., Float[Array, "k"]]:
-    """Piecewise-linear candidate through (s_i, values_i), exact on the grid; ignores x_range etc."""
+    """Piecewise-linear candidate through (s_i, values_i), exact on the grid."""
     s, values = jnp.asarray(s), jnp.asarray(values).reshape(len(s), -1)
 
-    def f(x, **_):
+    def f(x):
         return jax.vmap(lambda v: jnp.interp(x[0], s, v), in_axes=1)(values)
 
     return f

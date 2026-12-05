@@ -28,8 +28,8 @@ from jaxtyping import Array, Float, Key, Scalar
 
 from . import acquisition, gp, rkhs, utils
 
-# objective(u, x_range=..., periodic=...) -> scalar to minimize, where u(x, x_range=...,
-# periodic=...) evaluates the candidate function at a point x of shape (d,)
+# objective(u) -> scalar to minimize, where u(x) evaluates the candidate function (an
+# rkhs.RBFMixture on the box x_range) at a point x of shape (d,)
 Objective = Callable[..., Scalar]
 
 
@@ -48,17 +48,18 @@ def fixed_basis(
     k: int,
     m: int,
     x_range: rkhs.XRange = (-1.0, 1.0),
+    periodic: tuple[bool, ...] | None = None,
     l_range: rkhs.LRange | tuple[None, None] = (None, None),
 ) -> rkhs.RBFMixture["k m d"]:
     """m RBF atoms per output at Latin hypercube centers, all with the prior's coverage
     lengthscale for m atoms (its median, no spread; l_range as rkhs.default_l_range), and
-    zero amplitudes: set them with basis._replace(a=...).
+    zero amplitudes: set them with basis.replace(a=...).
     """
     prior = rkhs.RBFMixture.sample(key, (k, m, d), x_range, l_range, sigma0=0.0)
     lo, hi = x_range
     u = utils.latin_hypercube_sample(jr.fold_in(key, 1), (m, k * d)).reshape(m, k, d)
     x = utils.rescale(jnp.swapaxes(u, 0, 1), jnp.asarray(lo), jnp.asarray(hi))
-    return rkhs.RBFMixture(prior.l, x, jnp.zeros((k, m)))
+    return rkhs.RBFMixture(prior.l, x, jnp.zeros((k, m)), x_range, periodic)
 
 
 def minimize(
@@ -89,7 +90,7 @@ def minimize(
     """Minimize objective over functions u: x_range^d -> R^k represented as RBF mixtures.
 
     Args:
-        objective: called as objective(u, x_range=x_range, periodic=periodic).
+        objective: called as objective(u), u(x) evaluating the candidate at a point x.
         d, k: input and output dimension of the candidate functions.
         budget: total evaluations, the n_init initial design included.
         n_init: initial design size, sampler draws.
@@ -124,11 +125,11 @@ def minimize(
 
     # representation: a parameter vector z in the box [lo, hi] -> a candidate function
     if representation == "fixed":
-        basis = fixed_basis(jr.fold_in(key_rep, 0), d, k, m, x_range, (l_min, l_max))
+        basis = fixed_basis(jr.fold_in(key_rep, 0), d, k, m, x_range, periodic, (l_min, l_max))
         lo, hi = jnp.full(k * m, a_range[0]), jnp.full(k * m, a_range[1])
 
         def to_function(z: Float[Array, "p"]) -> rkhs.RBFMixture["k m d"]:
-            return basis._replace(a=z.reshape(k, m))
+            return basis.replace(a=z.reshape(k, m))
 
     elif representation == "free":
         n_l = 0 if fixed_l is not None else k * m * d  # a fixed lengthscale is not searched
@@ -139,7 +140,7 @@ def minimize(
         def to_function(z: Float[Array, "p"]) -> rkhs.RBFMixture["k m d"]:
             log_l, x, a = z[:n_l], z[n_l : n_l + n_x], z[n_l + n_x :]
             l = jnp.full((k, m, d), l_min) if n_l == 0 else jnp.exp(log_l).reshape(k, m, d)
-            return rkhs.RBFMixture(l, x.reshape(k, m, d), a.reshape(k, m))
+            return rkhs.RBFMixture(l, x.reshape(k, m, d), a.reshape(k, m), x_range, periodic)
 
     else:
         raise ValueError(f"representation must be 'fixed' or 'free', not {representation!r}")
@@ -148,7 +149,7 @@ def minimize(
     def draw(key: Key, n: int) -> Float[Array, "n p"]:
         if representation == "free" and sampler == "prior":
             l_range = (l_min, l_max)
-            f = rkhs.RBFMixture.sample(key, (n, k, m, d), x_range, l_range, a_range, sigma0, coverage)
+            f = rkhs.RBFMixture.sample(key, (n, k, m, d), x_range, l_range, a_range, sigma0, coverage, periodic)
             log_l = [] if n_l == 0 else [jnp.log(f.l).reshape(n, -1)]
             z = jnp.concatenate([*log_l, f.x.reshape(n, -1), f.a.reshape(n, -1)], axis=1)
             return jnp.clip(z, lo, hi)
@@ -169,7 +170,7 @@ def minimize(
         def raw(z1: Float[Array, "n1 p"], z2: Float[Array, "n2 p"]) -> Float[Array, "n1 n2 k"]:
             f1 = jax.vmap(to_function)(z1)
             f2 = jax.vmap(to_function)(z2)
-            return gp.pairwise_squared_distance(l0, x_range, f1, f2, periodic)
+            return gp.pairwise_squared_distance(l0, f1, f2)
 
         # each output's distance scaled to one unit-interval coordinate on a reference set
         n_reference = 64
@@ -186,7 +187,7 @@ def minimize(
 
     def evaluate(z: Float[Array, "p"]) -> float:
         u = to_function(z)
-        y = float(objective(u, x_range=x_range, periodic=periodic))
+        y = float(objective(u))
         if callback is not None:
             callback(len(ys) + 1, u, y)
         if verbose:

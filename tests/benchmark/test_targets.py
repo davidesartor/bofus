@@ -1,11 +1,10 @@
 import jax
 import jax.numpy as jnp
-import jax.random as jr
 import numpy as np
 import pytest
 from vlse import Ackley, GramacyLee, Hartmann3, Michalewicz, Rosenbrock
 
-from test_acquisition import BOX, sample_functions
+from tests.helpers import random_functions
 import gymnasium as gym
 
 from benchmark.targets import Projection, Ridge
@@ -20,11 +19,6 @@ PROFILES = [
 ]
 
 
-def random_functions(n, d, k=1, m=4, seed=0):
-    l_range = (jnp.asarray(0.01), jnp.asarray(1.0))
-    return sample_functions(jr.key(seed), (n, k, m, d), l_range)
-
-
 @pytest.mark.parametrize("target", [Ridge, Projection])
 @pytest.mark.parametrize("profile", PROFILES, ids=lambda p: type(p).__name__)
 def test_values_are_finite_and_above_optimum(target, profile):
@@ -32,7 +26,7 @@ def test_values_are_finite_and_above_optimum(target, profile):
     assert (t.d, t.k, t.optimum) == (profile.d, 1, 0.0)
     fs = random_functions(8, t.d)
     fs = [jax.tree.map(lambda z: z[i], fs) for i in range(8)]
-    ys = jnp.array([t(f, x_range=BOX) for f in fs])
+    ys = jnp.array([t(f) for f in fs])
     assert bool(jnp.isfinite(ys).all())
     assert bool((ys >= t.optimum).all())
 
@@ -69,9 +63,9 @@ def test_control_tasks_are_finite_and_deterministic(env_id, d, k):
     t = ENVS[env_id](n_rollouts=2)
     assert (t.d, t.k, t.optimum) == (d, k, None)
     f = jax.tree.map(lambda z: z[0], random_functions(1, d, k=k))
-    y = t(f, x_range=BOX)
+    y = t(f)
     assert bool(jnp.isfinite(y))
-    assert float(y) == float(t(f, x_range=BOX))
+    assert float(y) == float(t(f))
 
 
 @pytest.mark.parametrize(
@@ -81,9 +75,9 @@ def test_open_loop_tasks_are_finite_and_deterministic(env_id, k):
     t = ENVS[env_id](n_rollouts=2, open_loop=True)
     assert (t.d, t.k, t.optimum) == (1, k, None)
     f = jax.tree.map(lambda z: z[0], random_functions(1, 1, k=k))
-    y = t(f, x_range=BOX)
+    y = t(f)
     assert bool(jnp.isfinite(y))
-    assert float(y) == float(t(f, x_range=BOX))
+    assert float(y) == float(t(f))
 
 
 def first_policy_input(t) -> np.ndarray:

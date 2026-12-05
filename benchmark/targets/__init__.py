@@ -7,8 +7,8 @@ A target is a finite functional objective to minimize over f: [-1, 1]^d -> R^k, 
     optimum: float | None     # infimum when known, for regret only
     periodic: tuple[bool, ...] | None  (optional) dimensions that wrap
 
-    def __call__(self, f, **f_kwargs) -> Scalar:
-        '''Objective value of f, evaluated as f(x, **f_kwargs).'''
+    def __call__(self, f) -> Scalar:
+        '''Objective value of f, evaluated as f(x).'''
 """
 
 from functools import partial

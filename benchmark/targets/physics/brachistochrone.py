@@ -92,11 +92,11 @@ class Brachistochrone:
             theta = theta - (arc(theta) - x) / (2 * r * jnp.sin(theta / 2) ** 2)
         return 2 * r * jnp.sin(theta / 2) ** 2
 
-    def curve(self, f: Callable[..., Float[Array, "k"]], **f_kwargs):
+    def curve(self, f: Callable[..., Float[Array, "k"]]):
         """Depth y and slope dy/ds of the curve at the quadrature nodes."""
 
         def u_and_slope(s):
-            u, du = jax.jvp(lambda s: f(2 * s - 1, **f_kwargs)[0], (s,), (jnp.ones_like(s),))
+            u, du = jax.jvp(lambda s: f(2 * s - 1)[0], (s,), (jnp.ones_like(s),))
             return u, du
 
         u, du = jax.vmap(u_and_slope)(self.s[:, None])
@@ -109,13 +109,13 @@ class Brachistochrone:
         return y, dy
 
     @eqx.filter_jit
-    def travel_time(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def travel_time(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         """Travel time T of the curve set by u = f."""
-        y, dy = self.curve(f, **f_kwargs)
+        y, dy = self.curve(f)
         integrand = jnp.sqrt(self.width**2 + dy**2) / jnp.sqrt(2 * self.g * y)
         return jnp.sum(self.w * integrand)
 
-    def __call__(self, f: Callable[..., Float[Array, "k"]], **f_kwargs) -> Scalar:
+    def __call__(self, f: Callable[..., Float[Array, "k"]]) -> Scalar:
         """scale * T / T_cycloid, finite for any u: the curve never reaches the start height."""
-        t = self.travel_time(f, **f_kwargs)
+        t = self.travel_time(f)
         return jnp.nan_to_num(self.scale * t / self.time_cycloid, nan=1e6, posinf=1e6)

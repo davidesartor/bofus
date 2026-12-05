@@ -74,7 +74,7 @@ def run(
     k, d, cap, n0 = oracle.k, oracle.d, oracle.budget, oracle.n_init
 
     # the initial design's atoms span the search space, one block of m atoms per design function
-    fs = rkhs.RBFMixture.sample(key_init, (n0, k, m, d), X_RANGE)  # draws from the prior
+    fs = rkhs.RBFMixture.sample(key_init, (n0, k, m, d), X_RANGE, periodic=oracle.periodic)  # prior draws
     M = n0 * m
     atoms = jax.tree.map(
         lambda z: jnp.swapaxes(z, 0, 1).reshape(k, M, *z.shape[3:]), fs
@@ -85,8 +85,7 @@ def run(
 
     lo, hi = X_RANGE
     xq = utils.rescale(utils.latin_hypercube_sample(key_quad, (n_quad, d)), lo, hi)
-    periodic = None if oracle.periodic is None else tuple(bool(p) for p in oracle.periodic)
-    R = ffgp.l2_root(atoms, xq, X_RANGE, periodic)
+    R = ffgp.l2_root(atoms, xq)
 
     # padded to the budget so every jitted function compiles once
     Thetas = np.zeros((cap, k, M + 1))

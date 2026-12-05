@@ -47,7 +47,7 @@ class Oracle:
         if self.remaining <= 0:
             raise BudgetExhausted
         tic = time.perf_counter()
-        y = float(self._target(u, x_range=X_RANGE, periodic=self.periodic))
+        y = float(self._target(u))
         toc = time.perf_counter()
         self.ys.append(y)
         self.eval_times.append(toc - tic)

@@ -18,4 +18,4 @@ def run(key: Key, oracle: Oracle, m: int = 8) -> None:
         log_l = jr.uniform(key_l, (k, m, d), minval=jnp.log(l_min), maxval=jnp.log(l_max))
         x = jr.uniform(key_x, (k, m, d), minval=lo, maxval=hi)
         a = jr.uniform(key_a, (k, m), minval=-3.0, maxval=3.0)
-        oracle(rkhs.RBFMixture(jnp.exp(log_l), x, a))
+        oracle(rkhs.RBFMixture(jnp.exp(log_l), x, a, X_RANGE, oracle.periodic))
