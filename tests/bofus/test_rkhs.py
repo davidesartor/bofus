@@ -212,10 +212,22 @@ def test_sample_has_unit_box_variance(d, m, periodic, x_range):
     )
     pts = jr.uniform(jr.key(99), (n, d), minval=lo, maxval=hi)
     vals = jax.vmap(lambda fi, xi: fi(xi))(f, pts)
-    # periodic dims use the line energy, which underestimates wide atoms on the circle
-    assert float(jnp.mean(vals**2)) == pytest.approx(
-        1.0, rel=0.12 if periodic is None else 0.25
+    assert float(jnp.mean(vals**2)) == pytest.approx(1.0, rel=0.12)
+
+
+@pytest.mark.parametrize("m", [1, 4, 16])
+@pytest.mark.parametrize("d", [1, 2, 3])
+@pytest.mark.parametrize("kind", ["bounded", "periodic", "mixed"])
+def test_prior_has_unit_box_variance_on_bounded_and_periodic_dims(kind, d, m):
+    """Unclipped draws: the box mean of E f(x)^2 is 1 whatever m, d and the periodic dims."""
+    periodic = {"bounded": None, "periodic": (True,) * d, "mixed": tuple(i % 2 == 0 for i in range(d))}[kind]
+    n = 16384
+    f = rkhs.RBFMixture.sample(
+        jr.key(100 * m + d), (n, m, d), BOX, (1e-12, 1e12), (-1e12, 1e12), periodic=periodic
     )
+    pts = jr.uniform(jr.key(7), (n, d), minval=-1.0, maxval=1.0)
+    vals = jax.vmap(lambda fi, xi: fi(xi))(f, pts)
+    assert float(jnp.mean(vals**2)) == pytest.approx(1.0, rel=0.05)
 
 
 def test_mixtures_carry_a_static_domain():

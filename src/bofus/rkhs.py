@@ -89,7 +89,7 @@ class RBFMixture(eqx.Module):
         as in default_l_range).
         log l_j / w_j^2 ~ N(median, sigma0^2 / d) for half-widths w, the median solved so the atoms fill
         coverage of the box (m + 1) E[phi^2] = coverage. Amplitudes make the box mean of Var f(x) 1
-        before clipping. Periodic dims use the line energy.
+        before clipping. Periodic dims use the energy of the wrapped atom (the sum of its images).
         """
         *b, m, d = shape
         l_range = default_l_range(d, x_range, l_range)
@@ -97,16 +97,32 @@ class RBFMixture(eqx.Module):
         half_width = (hi - lo) / 2
         key_l, key_x, key_a = jr.split(key, 3)
         sigma = sigma0 / np.sqrt(d)
+        n_periodic = 0 if periodic is None else int(np.sum(periodic))
 
         def log_energy(log_median: Float[Array, "s"]) -> Float[Array, "s"]:
-            """log E[phi^2] over the box and the log-normal l, depends only on l / w^2 per dimension."""
+            """log E[phi^2] over the box and the log-normal l, depends only on r = l / w^2 per
+            dimension: the sum over dimensions of each one's log energy."""
             z = jnp.linspace(-6.0, 6.0, 512)
+            weights = jax.nn.softmax(-0.5 * z**2)
             r = jnp.exp(log_median[:, None] + sigma * z)
-            # phi^2 = exp(-u^2 / r) averaged over the offset u of two uniform points, density (2 - |u|) / 4
+
+            # bounded: phi^2 = exp(-u^2 / r) averaged over the offset u of two uniform points,
+            # density (2 - |u|) / 4
             flat = jnp.sqrt(jnp.pi * r) * erf(2 / jnp.sqrt(r))
             ramp = 0.5 * r * jnp.expm1(-4 / r)
-            energy = (flat + ramp) / 2
-            return d * jnp.log(energy @ jax.nn.softmax(-0.5 * z**2))
+            bounded = (flat + ramp) / 2
+
+            # periodic (period 2): the wrapped atom psi(u) = sum_k phi(u + 2k) squared, averaged
+            # over a uniform offset on the circle: sqrt(pi r) / 2 sum_j exp(-j^2 / r), or by
+            # Poisson summation (pi r / 2) sum_n exp(-pi^2 n^2 r); each series where it is short
+            j = jnp.arange(-4.0, 5.0)
+            narrow = r < 1.0
+            r_images, r_harmonics = jnp.where(narrow, r, 1.0), jnp.where(narrow, 1.0, r)
+            images = jnp.sqrt(jnp.pi * r_images) / 2 * jnp.sum(jnp.exp(-(j**2) / r_images[..., None]), -1)
+            harmonics = jnp.pi * r_harmonics / 2 * jnp.sum(jnp.exp(-(jnp.pi**2) * j**2 * r_harmonics[..., None]), -1)
+            wrapped = jnp.where(narrow, images, harmonics)
+
+            return (d - n_periodic) * jnp.log(bounded @ weights) + n_periodic * jnp.log(wrapped @ weights)
 
         # coverage median interpolated over a wide range of candidate medians
         candidates = jnp.linspace(-20.0, 10.0, 512)
