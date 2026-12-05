@@ -1,0 +1,97 @@
+% Working draft, venue TBD. Plain article class until we pick a venue style.
+% Code: branch adapt_rho (src/bofus/{rkhs,gp,acquisition}.py).
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{hyperref,cleveref}
+\usepackage{xcolor}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\Hs}{\mathcal{H}}
+\newcommand{\R}{\mathbb{R}}
+\newtheorem{proposition}{Proposition}
+
+\title{\todo{title}: Adaptive-Lengthscale Functional Bayesian Optimization}
+\author{\todo{authors}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\todo{after contributions are settled}
+\end{abstract}
+
+\section{Introduction}
+
+% Baseline = our NeurIPS 2026 paper (tag neurips-2026-camera-ready): candidates are
+% sparse sums sum_i a_i k(., x_i) in the RKHS of ONE fixed RBF lengthscale, picked
+% per benchmark from a grid {0.4, 0.2, 0.1, 0.05} (App. "RKHS Kernel Scale"). The
+% lengthscale was the main hyperparameter we had to tune, and it is task specific.
+
+Our contributions are:
+\begin{enumerate}
+  \item \textbf{Per-atom lengthscales via an ambient RKHS.}
+  Candidates are RBF mixtures $u=\sum_{i=1}^m a_i\,\phi(\cdot-x_i;\ell_i)$ with a
+  (per-dimension) lengthscale for every atom, optimized jointly with locations and
+  amplitudes. Mixtures of different lengthscales do not live in a common RKHS of a
+  single atom kernel, so the surrogate compares them in an \emph{ambient} RKHS
+  $\Hs_{\ell_0}$, which contains every atom with $\ell_i>\ell_0/2$
+  (closed-form inner product by deconvolution, $v_i=\ell_i-\ell_0/2$).
+  This removes the per-task lengthscale grid search of prior work.
+  % code: rkhs.inner(l0=...), run.py sets l0 = l_min so every atom is admissible.
+
+  \item \textbf{The small-ambient-lengthscale limit is a scaled $L^2$ metric.}
+  $\ell_0^{d/2}\langle f,g\rangle_{\Hs_{\ell_0}}\to(2\pi)^{-d/2}\langle f,g\rangle_{L^2(\R^d)}$
+  as $\ell_0\to0$ (\cref{prop:l2limit}). Since the GP fits a scale $\rho$ on the
+  distance, the constant is absorbed and the surrogate family converges to the
+  $L^2$-distance GP: the ambient RKHS interpolates between the classical RKHS
+  metric ($\ell_0=\ell$) and $L^2$.
+  \todo{the limit is $L^2(\R^d)$, while our L2 branch is $L^2$ on the box; say which
+  one we claim and whether the box truncation matters empirically}
+
+  \item \textbf{A principled prior over the function space.}
+  Initial designs and acquisition probes are drawn from a prior over mixtures:
+  log-normal lengthscales whose median is solved so the $m$ atoms cover the box,
+  $(m+1)\,\mathbb{E}[\phi^2]=c$, and amplitudes scaled so the box-averaged
+  $\operatorname{Var}u(x)=1$ independently of $m$ and $d$. This replaces Sobol/LHS
+  designs in parameter space, whose implied function distribution changes with $m$
+  and $d$.
+  % code: RBFMixture.sample, pad_to (new atoms enter with a=0, evaluations unchanged).
+
+  \item \todo{the one we forgot. Candidates from adapt\_rho:
+    (a) periodic/toroidal inputs: exact wrapped RBF (image sum or Poisson dual series,
+        chosen per atom) and RKHS/L2 inner products on the circle;
+    (b) principled surrogate: REML trend, scale integrated out under Jeffreys
+        $\Rightarrow$ Student-$t$ predictive with $n-1$ dof, a stable log-EI for the
+        Student-$t$, and known heteroscedastic noise;
+    (c) closed-form $L^2$ on a bounded box (erf-truncated atom products);
+    (d) batch (q) LogEI over functions.}
+\end{enumerate}
+
+\section{Background}
+\todo{FBO recap, sparse RKHS manifolds (cite NeurIPS paper), RBF RKHS nesting}
+
+\section{Method}
+\subsection{Adaptive-lengthscale RBF mixtures}
+\subsection{Ambient RKHS geometry}
+\begin{proposition}[$L^2$ limit]\label{prop:l2limit}
+For RBF atoms with squared lengthscales $\ell_1,\ell_2>\ell_0/2$,
+\[
+\langle\phi(\cdot-x_1;\ell_1),\phi(\cdot-x_2;\ell_2)\rangle_{\Hs_{\ell_0}}
+=\prod_{j=1}^d\sqrt{\tfrac{\ell_{1j}\ell_{2j}}{\ell_{0j}(v_{1j}+v_{2j})}}
+\exp\!\Big(-\tfrac{(x_{1j}-x_{2j})^2}{2(v_{1j}+v_{2j})}\Big),
+\quad v_{ij}=\ell_{ij}-\tfrac{\ell_{0j}}{2},
+\]
+and $\prod_j\ell_{0j}^{1/2}\langle\cdot,\cdot\rangle_{\Hs_{\ell_0}}\to(2\pi)^{-d/2}\langle\cdot,\cdot\rangle_{L^2(\R^d)}$ as $\ell_0\to0$.
+\end{proposition}
+\todo{proof; corollary: GP with fitted $\rho$ is invariant to the constant}
+\subsection{Function-space prior for designs and probes}
+\subsection{Surrogate and acquisition}
+
+\section{Experiments}
+\todo{ridge/projection functionals; ablations: fixed vs adaptive $\ell$ (run.py --fixed\_l),
+RKHS vs L2 distance, $\ell_0$ sweep showing convergence to L2, prior vs LHS probes}
+
+\section{Discussion}
+
+\end{document}
