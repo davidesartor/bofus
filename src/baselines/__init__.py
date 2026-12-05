@@ -4,3 +4,4 @@ One subpackage per method; third-party code goes under <method>/vendor/ with its
 """
 
 from . import random_prior  # noqa: F401
+from . import botorch_fixed  # noqa: F401
