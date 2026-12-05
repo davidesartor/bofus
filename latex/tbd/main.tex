@@ -1,25 +1,61 @@
-% Working draft, venue TBD. Plain article class until we pick a venue style.
+% Target: Journal of Computational and Graphical Statistics (JCGS).
+% Layout mirrors the ASA/JCGS LaTeX template (blind toggle, 1.9 spacing, agsm natbib);
+% swap in the official template files before submission.
 % Code: branch adapt_rho (src/bofus/{rkhs,gp,acquisition}.py).
-\documentclass[11pt]{article}
-\usepackage[margin=1in]{geometry}
+\documentclass[12pt]{article}
 \usepackage{amsmath,amssymb,amsthm}
-\usepackage{hyperref,cleveref}
-\usepackage{xcolor}
+\usepackage{graphicx,xcolor}
+\usepackage[authoryear]{natbib}
+\usepackage[colorlinks,citecolor=blue,urlcolor=blue]{hyperref}
+\usepackage{cleveref}
+\usepackage{setspace}
+
+\addtolength{\oddsidemargin}{-.5in}
+\addtolength{\evensidemargin}{-1in}
+\addtolength{\textwidth}{1in}
+\addtolength{\textheight}{1.7in}
+\addtolength{\topmargin}{-1in}
+\newcommand{\spacingset}[1]{\renewcommand{\baselinestretch}{#1}\small\normalsize}
+
 \newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
 \newcommand{\Hs}{\mathcal{H}}
 \newcommand{\R}{\mathbb{R}}
 \newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
 
-\title{\todo{title}: Adaptive-Lengthscale Functional Bayesian Optimization}
-\author{\todo{authors}}
-\date{}
+\newcommand{\blind}{1} % 1 = anonymous version for review
 
 \begin{document}
-\maketitle
 
+\def\spacingset#1{\renewcommand{\baselinestretch}{#1}\small\normalsize}\spacingset{1}
+
+\if0\blind
+{
+  \title{\bf \todo{title}}
+  \author{\todo{authors and affiliations}\thanks{\todo{acknowledgements, funding}}}
+  \maketitle
+} \fi
+
+\if1\blind
+{
+  \bigskip\bigskip\bigskip
+  \begin{center}
+    {\LARGE\bf \todo{title}}
+  \end{center}
+  \medskip
+} \fi
+
+\bigskip
 \begin{abstract}
-\todo{after contributions are settled}
+\todo{about 200 words}
 \end{abstract}
+
+\noindent%
+{\it Keywords:} Bayesian optimization; Gaussian processes; reproducing kernel Hilbert spaces; functional data; \todo{3--6 total}
+\vfill
+
+\newpage
+\spacingset{1.9}
 
 \section{Introduction}
 
@@ -75,12 +111,23 @@ Our contributions are:
 \end{enumerate}
 
 \section{Background}
-\todo{FBO recap, sparse RKHS manifolds (cite NeurIPS paper), RBF RKHS nesting}
+\label{sec:background}
+\todo{GP regression and EI; FBO problem statement; sparse RKHS candidates (our NeurIPS
+paper, cited non-anonymously as third-party work for the blind version); RBF RKHS
+facts: nesting in the lengthscale, restriction to a box is an isometry
+\citep{steinwart2006explicit}.}
 
-\section{Method}
+\section{Related work}
+\label{sec:related}
+\todo{functional BO (Vien, Shilton, Kundu, Vellanki, ours); fixed-basis + high-dim BO
+(SAASBO, TuRBO, dimension-scaled vanilla BO); kernels on distributions / MMD; nonstationary
+and multi-scale kernels; kernel matching pursuit.}
+
+\section{Methodology}
+\label{sec:method}
 \subsection{Adaptive-lengthscale RBF mixtures}
 \subsection{Ambient RKHS geometry}
-\begin{proposition}[$L^2$ limit]\label{prop:l2limit}
+\begin{proposition}[Ambient inner product]\label{prop:ambient}
 For RBF atoms with squared lengthscales $\ell_1,\ell_2>\ell_0/2$,
 \[
 \langle\phi(\cdot-x_1;\ell_1),\phi(\cdot-x_2;\ell_2)\rangle_{\Hs_{\ell_0}}
@@ -88,16 +135,66 @@ For RBF atoms with squared lengthscales $\ell_1,\ell_2>\ell_0/2$,
 \exp\!\Big(-\tfrac{(x_{1j}-x_{2j})^2}{2(v_{1j}+v_{2j})}\Big),
 \quad v_{ij}=\ell_{ij}-\tfrac{\ell_{0j}}{2},
 \]
-and $\prod_j\ell_{0j}^{1/2}\langle\cdot,\cdot\rangle_{\Hs_{\ell_0}}\to(2\pi)^{-d/2}\langle\cdot,\cdot\rangle_{L^2(\R^d)}$ as $\ell_0\to0$.
+and atoms with $\ell_{ij}\le\ell_{0j}/2$ lie outside $\Hs_{\ell_0}$.
 \end{proposition}
-\todo{proof; corollary: GP with fitted $\rho$ is invariant to the constant}
-\subsection{Function-space prior for designs and probes}
-\subsection{Surrogate and acquisition}
+\begin{proposition}[$L^2$ limit]\label{prop:l2limit}
+$\prod_j\ell_{0j}^{1/2}\langle f,g\rangle_{\Hs_{\ell_0}}\to(2\pi)^{-d/2}\langle f,g\rangle_{L^2(\R^d)}$ as $\ell_0\to0$.
+\end{proposition}
+\begin{corollary}
+The GP surrogate with a fitted distance scale $\rho$ converges to the $L^2$-distance GP.
+\end{corollary}
+\todo{proofs to the appendix; settle $L^2(\R^d)$ vs $L^2$(box)}
 
-\section{Experiments}
-\todo{ridge/projection functionals; periodic targets (gym policies with wrapping dims); ablations: fixed vs adaptive $\ell$ (run.py --fixed\_l),
-RKHS vs L2 distance, $\ell_0$ sweep showing convergence to L2, prior vs LHS probes}
+\subsection{Bounded and periodic domains}
+\todo{box-truncated $L^2$ (erf); wrapped RBF via images / Poisson dual, error bounds
+$\exp(-2\pi^2(T+\frac12)^2/s)$ and $\exp(-(T+1)^2 s/2)$; inner products on the circle}
+
+\subsection{A prior over the function space}
+\todo{coverage equation $(m+1)\mathbb{E}[\phi^2]=c$, unit box-averaged variance, growing $m$
+with zero-amplitude atoms}
+
+\subsection{Surrogate model}
+\todo{Matern profile on the ambient distance with per-output $\rho$; REML trend, scale
+integrated out under Jeffreys $\Rightarrow$ Student-$t$ with $n-1$ dof; MAP with log-normal
+priors on $(\rho,g)$; known heteroscedastic noise. JCGS readers will value this, so give it
+real space.}
+
+\subsection{Acquisition and its optimization}
+\todo{stable Student-$t$ log EI; batch qLogEI; prior-plus-incumbent probes, Boltzmann
+selection, multistart L-BFGS-B over $(\log\ell,x,a)$; why no natural gradient now}
+
+\section{Computational considerations}
+\label{sec:computation}
+\todo{cost per acquisition $O(n^2 m^2 d)$ for distances; log-space kernel products;
+periodic series only on wrapping dims; float64 requirement; doubling-$m$ schedule; wall
+clock vs baselines}
+
+\section{Simulation studies}
+\label{sec:simulations}
+\todo{ridge/projection functionals over the vlse suite. Ablations: fixed vs adaptive $\ell$
+(\texttt{--fixed\_l} over the old grid); RKHS vs $L^2$ distance and an $\ell_0$ sweep
+showing convergence; function-space prior vs LHS across $m,d$; periodic vs non-wrapping
+model on periodic targets.}
+
+\section{Applications}
+\label{sec:applications}
+\todo{gymnasium control: open-loop and closed-loop linear policies, closed loop with wrapping
+angle inputs (pendulums, Swimmer, Ant). Show learned policies graphically.}
 
 \section{Discussion}
+\label{sec:discussion}
+
+\bigskip
+\begin{center}
+{\large\bf SUPPLEMENTARY MATERIAL}
+\end{center}
+\begin{description}
+\item[Code:] \todo{bofus package and scripts to reproduce every table and figure (JCGS
+reproducibility review); results archive.}
+\item[Appendix:] \todo{proofs, extra ablations, hyperparameters, timings.}
+\end{description}
+
+\bibliographystyle{agsm}
+\bibliography{references}
 
 \end{document}
