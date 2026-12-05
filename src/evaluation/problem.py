@@ -3,6 +3,15 @@ from functools import partial
 from typing import Callable
 
 from targets import Projection, Ridge, TestFunction
+from targets.physics import (
+    CoupledOscillator,
+    DoubleWell,
+    MathieuRing,
+    QubitGate,
+    QubitTransfer,
+    TransmonGate,
+    TripleWell,
+)
 from vlse import Ackley, GramacyLee, Hartmann3, Michalewicz, Rosenbrock
 
 
@@ -42,6 +51,13 @@ TARGETS: dict[str, Callable[[], TestFunction]] = dict(
     hartmann_projection=partial(Projection, Hartmann3(normalized=True)),
     rosenbrock_projection=partial(Projection, Rosenbrock(d=4, normalized=True)),
     michalewicz_projection=partial(Projection, Michalewicz(d=5, normalized=True)),
+    quantum_double_well=DoubleWell,
+    quantum_mathieu_ring=MathieuRing,
+    quantum_triple_well=TripleWell,
+    quantum_oscillator3d=CoupledOscillator,
+    qubit_transfer=QubitTransfer,
+    qubit_x_gate=QubitGate,
+    transmon_x_gate=TransmonGate,
     **_gym_targets(),
 )
 
