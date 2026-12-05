@@ -9,7 +9,7 @@ papers before citing. Not yet read in full.
 | Method | Idea | Status |
 |---|---|---|
 | Our NeurIPS 2026 paper, arXiv 2610.07417 | sparse RKHS manifold, one fixed lengthscale | port (main competitor) |
-| Vien, Ngo & Zimmermann? (AAAI 2018), "Bayesian Functional Optimization" | GP over functionals, functional gradient of EI/UCB in RKHS, KMP sparsification | port |
+| Vien, Zimmermann & Toussaint (AAAI 2018), "Bayesian Functional Optimization" | GP over functionals, functional gradient of EI/UCB in RKHS, KMP sparsification | port |
 | Shilton et al. 2020, arXiv 2009.03543 | sequence of random affine subspaces | port |
 | Vellanki et al. 2019 | Bernstein polynomial candidates | 1-D only: port or drop |
 | Kundu & Wycoff, "Active Subspaces in Infinite Dimension", AISTATS 2026 (PMLR 300), arXiv 2510.11871 | Rand: span of random functions; ASM: leading eigenfunctions of an active-subspace operator, then standard BO on the cube | Rand: port. ASM: our NeurIPS paper says it needs functional gradients, so not black box; check whether a GP-gradient version is usable |
