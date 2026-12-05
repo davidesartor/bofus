@@ -9,18 +9,24 @@ The code, baselines and sweep that reproduce the paper live at tag [`neurips-202
 
 ```
 .
-├── scripts/
-│   ├── run.py           # Run a single experiment
-│   ├── sweep.sh         # Run all targets and seeds (local pool or SLURM)
-│   └── dashboard.py     # Build a standalone HTML dashboard from a results dir
-├── src/bofus/
-│   ├── kernels.py       # Kernel profiles of distance (RBF, Matérn)
-│   ├── rkhs.py          # RBF mixtures and distances between functions
-│   ├── gp.py            # GP over functions: fit and conditioning
-│   ├── acquisition.py   # qLogEI and its optimization
-│   └── utils.py         # Latin hypercube sampling, rescaling, timing
-├── src/targets/         # One file per problem class: ridge, projection, gymnasium
-└── tests/
+├── src/bofus/            # The installable library
+│   ├── optimize.py       # bofus.minimize: the BO loop
+│   ├── kernels.py        # Kernel profiles of distance (RBF, Matérn)
+│   ├── rkhs.py           # RBF mixtures and distances between functions
+│   ├── gp.py             # GP over functions: fit and conditioning
+│   ├── acquisition.py    # qLogEI and its optimization
+│   └── utils.py          # Latin hypercube sampling, rescaling, timing
+├── benchmark/            # JCGS experiments, not installed (see benchmark/README.md)
+│   ├── targets/          # One module per problem class: ridge, projection, gymnasium, physics
+│   ├── methods/          # Ours, the 2x2 cells and one package per baseline
+│   ├── problem.py, oracle.py, registry.py, design.py, configs.py   # the harness
+│   ├── run.py            # One (method, target, seed) run
+│   ├── sweep.sh          # Many runs (local pool or SLURM array)
+│   └── summarize.py      # Results to parquet
+├── scripts/legacy/       # Frozen pre-JCGS runner and dashboard
+├── tests/bofus/          # Library tests
+├── tests/benchmark/      # Harness, target and baseline tests
+└── latex/                # Papers
 ```
 
 ## Installation
@@ -41,9 +47,9 @@ uv sync
 | `notebooks` | ipykernel, einops, joblib | `uv sync --no-default-groups --group notebooks` |
 | `experiments` | `targets` + `baselines` + `analysis`: what a sweep needs | `uv sync --no-default-groups --group experiments` |
 
-The core library (`src/bofus`) needs none of them.
+The core library (`src/bofus`) needs none of them; `benchmark/` needs `experiments`.
 
-To use the `bofus` library in another project (core dependencies only; `targets` and scripts are not shipped):
+To use the `bofus` library in another project (core dependencies only; `benchmark/` and scripts are not shipped):
 
 ```bash
 uv add "bofus @ git+https://github.com/davidesartor/bofus@jcgs2027"
@@ -73,17 +79,13 @@ lengthscale instead of per-atom ones), `m` (atoms), `batch_size`, `resume` and `
 ## Running
 
 ```bash
-uv run scripts/run.py --target_fn gramacylee_ridge --profile matern52 --seed 0 --verbose
+uv run python -m benchmark.run --config ours --target ackley_ridge --seed 0
+CONFIGS="ours cmaes" SEEDS=20 benchmark/sweep.sh   # SLURM=1 for an array job
+uv run python -m benchmark.summarize                # results/jcgs2027/{traces,runs}.parquet
 ```
 
-Targets are `<profile>_ridge` and `<profile>_projection` over the `jaxvlse` profiles (`gramacylee`, `ackley`, `hartmann`, `rosenbrock`, `michalewicz`), and the gymnasium env ids (e.g. `Hopper-v5`) for the closed-loop control tasks.
-Ablation: `--fixed_l` shares one lengthscale across atoms.
-
-Results go to `results/neurips/{suite}/{target_fn}/{method}/{profile}/seed_{seed}_m_{m}.npz`, with suite one of `ridges`, `projections`, `openloop`, `closedloop` (override with `--results_dir`).
-
-```bash
-uv run scripts/dashboard.py --results_dir results/neurips  # writes <results_dir>/dashboard.html
-```
+Configurations are named in `benchmark/configs.py`, targets in `benchmark/problem.py`. The old
+runner and dashboard are frozen in `scripts/legacy/` (see its README).
 
 ## Tests
 
