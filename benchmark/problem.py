@@ -65,6 +65,10 @@ TARGETS: dict[str, Callable[[], TestFunction]] = dict(
     grating_spots3x3=partial(physics.PhaseGrating, d=2, M=3),
     poisson_control=physics.PoissonControl,
     topology_mbb=physics.Topology,
+    column_pinned=partial(physics.Column, "pinned"),
+    column_clamped=partial(physics.Column, "clamped"),
+    goddard=physics.Goddard,
+    orbit_transfer=physics.OrbitTransfer,
     **_gym_targets(),
 )
 
