@@ -1,113 +1,88 @@
-# JCGS experiment plan (draft)
+# JCGS experiment plan
 
-Space is tight (~8000 words / ~35 pages incl. everything), so the main text gets about
-4 figures and 2 tables; everything else goes in the online supplement. Each experiment
-below answers one question the paper claims.
+Space is tight (~8000 words / ~35 pages incl. everything): the main text gets about 4
+figures and 2 tables, the rest goes to the online supplement.
 
-## Facts about the adapt_rho code that shape the plan
-- `run.py` sets `l0 = l_min = 1e-3` (squared lengthscale) on the box [-1, 1]^d. That is
-  already deep in the l0 -> 0 regime, so `--distance rkhs` is essentially L2(R^d) and the
-  `rkhs` vs `l2` sweep in `sweep.sh` mostly measures the box truncation of L2.
-  To study l0 we must decouple it from `l_min` (new `--l0` flag).
-- `l` is a SQUARED lengthscale on [-1, 1]; the NeurIPS grid {0.4, 0.2, 0.1, 0.05} was
-  passed as `rho` in the old code. Map the old grid to the new parameterization before
-  using it for `--fixed_l` (check old domain and whether rho was l or l^2).
-- Periodicity comes only from `target_fn.periodic` (closed-loop gym angle inputs). No
-  flag turns it off: add `--no_periodic` for the domain ablation.
-- Ridge weights are cosines with integer frequencies on the unit box, so ridge targets
-  are exactly periodic: a free synthetic periodic benchmark, and `max_frequency` is a
-  known knob for how fine the optimum is.
-- All baselines were deleted in `cb887b0`; they live at tag `neurips-2026-camera-ready`.
+## Principle: one sweep, every claim read off it
 
-## Design principle: one BO loop, only the representation changes
-Every method runs the SAME loop: same initial design budget, same surrogate model and
-hyperparameter priors, same acquisition (LogEI / qLogEI), same acquisition optimizer
-(probes -> Boltzmann starts -> L-BFGS-B), same box bounds and budget. A method is defined
-only by
-  (1) its candidate set: how parameters map to a function, and
-  (2) its kernel geometry: how two candidates are compared.
+All BO methods run the same loop, `bofus.minimize`: a JAX replica of off-the-shelf
+BoTorch (SingleTaskGP defaults, MAP with BoTorch's priors, analytic LogEI, raw samples ->
+Boltzmann-selected restarts -> L-BFGS-B), cross-checked against BoTorch in the tests.
+A method differs only in its **representation** (fixed basis: amplitudes of fixed atoms;
+free: per-atom lengthscale, centre, amplitude), its **geometry** (ARD on the parameter
+vector; function-space distance in the ambient RKHS or L2) and its **sampler** (our
+function-space prior or uniform parameters, for the initial design and the raw samples).
+The extra modelling of earlier versions (REML / Student-t, MC qLogEI, the doubling-m
+schedule) lives on branch `atom_pool` and is out of this paper.
 
-This gives a 2 x 2 design that isolates our two ingredients:
+The experiment is a single grid **methods x benchmarks x seeds**: 20 seeds, budget 256,
+n_init 8. Ablations are methods in the same grid, not separate studies.
 
-|                         | parameter-space ARD kernel        | function-space kernel (RKHS/L2) |
-|-------------------------|-----------------------------------|---------------------------------|
-| fixed basis (grid atoms, only a free) | standard high-dim BO on coefficients | functional metric, fixed atoms |
-| free atoms (x, l, a)    | naive GP on mixture parameters    | **ours**                        |
+## Methods (`benchmark/methods/__init__.py: METHODS`)
 
-On a fixed basis the function-space distance is a Mahalanobis distance c^T G c with the
-atoms' Gram matrix G, so the top row compares ARD-Euclidean vs Gram metric on the same
-coefficient vector. The bottom-left cell is the naive parameterization the NeurIPS paper
-argued against (atom permutations give different inputs for the same function).
-The FBO baselines also become candidate-set choices under the same surrogate:
-Kundu = fixed random-function subspace, Shilton = sequence of affine random subspaces,
-Vien = coefficient-only search with KMP sparsification (its own acquisition optimizer is
-the one exception; keep everything else shared).
+| Group | Methods | Question |
+|---|---|---|
+| ours | `ours` (free, rkhs, prior) | main method |
+| one-change ablations | `ours_fixed_l` (one shared lengthscale at the prior median), `ours_l2` (L2 geometry), `ours_uniform` (uniform-parameter sampler), `ours_no_periodic` (periodic benchmarks only: periodicity ignored) | contributions 1-4, one switch each |
+| 2x2 design | `fixed_ard`, `fixed_rkhs`, `free_ard` (`free_rkhs` = `ours`) | representation vs geometry |
+| baselines | `vien`, `shilton`, `kundu_rand`, `ffbo`, `cmaes` | competitors at their published defaults |
+| references | `random_prior`, `random_uniform` | random search with each sampler |
 
-DECISION: baselines on vector inputs run OFF-THE-SHELF BoTorch (SingleTaskGP defaults,
-LogEI/qLogEI, optimize_acqf; no SAASBO or TuRBO). Our functional methods run in
-JAX on a loop that REPLICATES BoTorch's: standardized y, constant mean, Gaussian likelihood,
-MAP with BoTorch's default log-normal priors, LogEI, raw samples -> Boltzmann-selected
-restarts -> L-BFGS-B, same raw_samples / num_restarts / budget. Only the candidate set and
-kernel geometry change. A test checks that the JAX loop matches BoTorch on vector inputs.
-Open: BoTorch's lengthscale prior scales with input dimension; the function-space kernel
-has one scale rho per output, so we need its analogue (e.g. center on the data's mean
-inverse distance, as now). REML / Student-t: optional supplement ablation at most.
-Functional TuRBO (trust region = ball in the kernel metric) lives on branch
-`functional_turbo` as a separate contribution.
+Dropped: oracle lengthscale grids (replaced by `ours_fixed_l`), `kundu_asm` (spends most of
+the budget on finite-difference gradients: not black box), `cmaes_ipop` (duplicate),
+`botorch_fixed` (identical model to `fixed_ard`, shown by the BoTorch cross-check test; keep
+one of the two), batch q > 1, the m sweep, the l0 sweep (see E3).
 
-## E1  Main comparison (main text: 1 figure + 1 table)
-Q: does one untuned run of our method match or beat tuned competitors?
-- Ours: adaptive l, default settings, ONE configuration everywhere.
-- NeurIPS method (fixed l): best l from the grid per target (oracle) AND the average
-  over the grid. Our claim lives between these two.
-- FBO baselines Vien, Shilton, Kundu: same treatment (oracle l and average l).
-  Vellanki is 1-D only: drop or supplement only?
-- Fixed basis + BO: coefficients of a fixed grid of RBF atoms (or B-splines) with
-  dimension-scaled vanilla BO (Hvarfner et al. 2024).
-- Non-BO references: CMA-ES on the same parameters; random search from our prior.
-- Targets: 10 synthetic (5 ridge + 5 projection) + a gym subset (see open questions).
-- Report: median best value / regret vs evaluations with CIs; mean ranks table;
-  also total compute including the l grid search competitors need.
+## Benchmarks
 
-## E2  Adaptive vs fixed lengthscale (main text: 1 figure)
-Q: does per-atom l remove the need to tune, and does it find the right scale?
-- `--fixed_l` over the (mapped) grid vs adaptive, on ridge targets with
-  `max_frequency` in {1, 2, 4, 8}.
-- Graphic: distribution of the learned atom lengthscales at the incumbent against
-  max_frequency. If learned l tracks the target's scale, that is the clean evidence.
+12 problems, 3 per area (mathematics, physics, engineering, CS/ML), chosen by one rule:
+the problem is interesting in its own right and its community would appreciate seeing it
+solved as a black box (simple but not trivial). Shortlist: see `TARGETS.md` (in progress).
 
-## E3  Ambient RKHS and the L2 limit (main text: 1 small figure; rest supplement)
-Q: is l0 a harmless choice, and does the theory hold numerically?
-- No BO needed: distances / GP posterior on a fixed set of mixtures as l0 shrinks,
-  rescaled by prod l0^{1/2}; show convergence to the L2(R^d) values (verifies Prop. 2).
-- BO with l0 in {l_min/2^k} plus box-L2: final performance flat in l0 = harmless.
-- Shows where box truncation (L2 on the box vs on R^d) matters, if anywhere.
+## What the paper shows
 
-## E4  Function-space prior (supplement, one panel in main text if striking)
-Q: does the prior keep the initial design sensible as m and d change?
-- Diagnostics without BO: box variance and roughness of prior draws vs LHS-in-parameter
-  draws across m in {1..16}, d in {1..6}.
-- BO: prior vs LHS for initial design and probes, a few targets, several m.
+- **E1 Main comparison** (main text: 1 figure, 1 table). Regret curves, 4 x 3 grid by
+  area, for ours, the 2x2 cells and the best baselines; table of final regret and mean
+  rank for every method (ablations and 2x2 included). Supplement: all curves.
+- **E2 Sampling study** (main text: 1 proposition + 1 figure + 1 small table; see below).
+- **E3 Ambient RKHS and the L2 limit** (main text: 1 small figure, no BO). Distances and
+  GP posteriors on fixed mixtures as l0 -> 0, rescaled by prod l0^{1/2}: numerical check
+  of the L2-limit proposition. In BO the question is answered by `ours_l2` in E1.
+- **E4 Computation** (main text: 1 table, required by JCGS). Wall clock per evaluation
+  and per acquisition from the timings every run already records.
 
-## E5  Bounded and periodic domains (main text: 1 figure)
-Q: does modeling periodicity matter?
-- Periodic ridge targets and closed-loop gym (pendulums, Swimmer, Ant) with periodic
-  on vs off (`--no_periodic`). Expect seams / worse values when off.
-- Graphic: a learned closed-loop policy over the angle input, with and without wrapping.
+## E2 Sampling study (contribution 3)
 
-## E6  Computation (main text: 1 table, required for JCGS)
-- Wall clock per acquisition vs n, m, d; peak memory; vs baselines.
-- Cost of the periodic path and of the l grid search competitors need.
+**A. The prior as a random function (no BO; `benchmark/studies/prior.py`).**
+1. Induced covariance, closed form up to a 1-D expectation over l per dimension:
+   K(x, x') = m E[a^2] prod_j E_l[g(x_j, x'_j; l)], with
+   g = exp(-(x - x')^2 / (4 l)) sqrt(pi l) / (2 W) [erf((hi - xm)/sqrt l) - erf((lo - xm)/sqrt l)]
+   on a bounded dimension (W = hi - lo, xm = (x + x')/2) and
+   g = sqrt(pi l) / W sum_k exp(-(x - x' + k W)^2 / (4 l)) on a periodic one:
+   a log-normal scale mixture of Gaussian kernels (squared lengthscale 2 l), stationary on
+   periodic dimensions, attenuated within ~sqrt(l) of bounded walls. Checked against Monte
+   Carlo draws of the actual sampler. Proposition in the paper.
+2. Invariance: box-mean Var f(x) across m in {1..32}, d in {1..6}, bounded and periodic,
+   against uniform-parameter sampling.
+3. Scale: half-correlation distance vs m and d (the prior's resolution grows with m).
+4. Gaussianity: excess kurtosis of f(x) vs m (sparse draws are heavy-tailed; CLT in m).
+5. Sensitivity to the two knobs: lengthscale spread sigma0 in {0, 0.5, 1, 2} and coverage
+   c in {0.5, 1, 2}.
 
-## Optional (supplement)
-- Surrogate: Student-t (nu integrated) vs plug-in Gaussian; needs a flag.
-- Number of atoms m in {1, 2, 4, 8, 16} (sweep.sh already supports M).
-- Batch size q > 1 with qLogEI.
+**B. Samplers as random search (no surrogate).** Random search on the 12 benchmarks with
+our prior, uniform parameters, GP sample paths (Matern via random Fourier features, the
+kind of draws Kundu and Shilton use) and the baselines' initial-design distributions.
+Isolates "is the prior a good way to explore function space".
+
+**C. The sampler inside BO.** `ours` vs `ours_uniform` in E1. Supplement: sigma0 / coverage
+sensitivity inside BO on 3-4 benchmarks; prior vs uniform separately for the initial
+design and for the acquisition's raw samples.
+
+Main text: the covariance proposition, one figure from A (variance invariance vs uniform),
+B as a small table. Rest in the supplement.
 
 ## Open questions
-1. Gym subset for the paper: all 16 envs x open/closed is expensive. Proposal: open loop
-   for 4-5 envs + closed loop for the periodic ones.
-2. Which baselines to port: Vien, Shilton, Kundu for sure; Vellanki?
-3. Fixed-basis BO: which library (BoTorch?) and which basis.
-4. Seeds: 8 now; 20 would make CIs tighter for JCGS.
-5. Compute: cluster hours available.
+1. Benchmark shortlist (search workflow running; 3 per area).
+2. Keep `fixed_ard` (JAX replica) or `botorch_fixed` (real BoTorch) as the fixed-basis
+   ARD cell.
+3. Compute: 15 methods x 12 benchmarks x 20 seeds = 3600 runs, plus part B random search.
