@@ -3,6 +3,7 @@ from functools import partial
 from typing import Callable
 
 from targets import Projection, Ridge, TestFunction
+from targets.physics import PhaseGrating, PoissonControl, Topology
 from vlse import Ackley, GramacyLee, Hartmann3, Michalewicz, Rosenbrock
 
 
@@ -42,6 +43,10 @@ TARGETS: dict[str, Callable[[], TestFunction]] = dict(
     hartmann_projection=partial(Projection, Hartmann3(normalized=True)),
     rosenbrock_projection=partial(Projection, Rosenbrock(d=4, normalized=True)),
     michalewicz_projection=partial(Projection, Michalewicz(d=5, normalized=True)),
+    grating_triplicator=partial(PhaseGrating, d=1, M=3),
+    grating_spots3x3=partial(PhaseGrating, d=2, M=3),
+    poisson_control=PoissonControl,
+    topology_mbb=Topology,
     **_gym_targets(),
 )
 
