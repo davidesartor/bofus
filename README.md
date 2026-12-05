@@ -33,8 +33,29 @@ uv sync
 To use the `bofus` library in another project (core dependencies only; `targets` and scripts are not shipped):
 
 ```bash
-uv add "bofus @ git+https://github.com/davidesartor/BOFUS@adapt_rho"
+uv add "bofus @ git+https://github.com/davidesartor/bofus@jcgs2027"
 ```
+
+Minimal use: minimize a functional of u: [0, 2π] → R, here the L2 distance to sin.
+
+```python
+import jax
+jax.config.update("jax_enable_x64", True)  # before importing bofus
+import jax.numpy as jnp
+import bofus
+
+xs = jnp.linspace(0.0, 2 * jnp.pi, 64)[:, None]
+
+def objective(u, **kw):  # u(x, **kw) evaluates the candidate at a point x of shape (d,)
+    values = jax.vmap(lambda x: u(x, **kw)[0])(xs)
+    return jnp.mean((values - jnp.sin(xs[:, 0])) ** 2)
+
+result = bofus.minimize(objective, d=1, k=1, budget=64, x_range=(0.0, 2 * jnp.pi))
+print(result.best_y)  # result.best_f is the best RBF mixture found
+```
+
+Options include `periodic` (dimensions that wrap), `distance="rkhs" | "l2"`, `fixed_l` (one shared
+lengthscale instead of per-atom ones), `m` (atoms), `batch_size`, `resume` and `callback`.
 
 ## Running
 

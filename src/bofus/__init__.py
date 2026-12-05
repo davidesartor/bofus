@@ -8,3 +8,8 @@ if not jax.config.jax_enable_x64:
         'jax.config.update("jax_enable_x64", True)',
         stacklevel=2,
     )
+
+from . import acquisition, gp, kernels, rkhs, utils  # noqa: E402
+from .optimize import Result, minimize  # noqa: E402
+
+__all__ = ["minimize", "Result", "acquisition", "gp", "kernels", "rkhs", "utils"]

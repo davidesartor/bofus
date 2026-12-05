@@ -1,7 +1,7 @@
 [project]
 name = "bofus"
 version = "0.1.0"
-description = "Bayesian Optimization of Functions - NeurIPS 2026"
+description = "Bayesian optimization over function spaces with adaptive-lengthscale RBF mixtures"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

@@ -27,7 +27,7 @@ from vlse import (
 )
 
 
-from methods.ours import expand_to, run  # noqa: E402,F401
+import bofus  # noqa: E402
 
 
 def suite_of(target: str) -> str:
@@ -106,18 +106,30 @@ if __name__ == "__main__":
             resume = fs, jnp.asarray(checkpoint["y"])
             print(f"resuming from {len(checkpoint['y'])} acquisitions: {save_path}")
 
-    run(
-        seed=args.seed,
-        target_fn=target_fn,
-        profile=profile,
+    optimum = getattr(target_fn, "optimum", None)
+    optimum = np.nan if optimum is None else optimum
+
+    def checkpoint(n, fs, ys, every=8):
+        """Save every few acquisitions so long runs are inspectable mid-flight."""
+        if n % every == 0 or n == args.budget:
+            np.savez(save_path, l=fs.l[:n], x=fs.x[:n], a=fs.a[:n], y=ys[:n], optimum=optimum)
+
+    bofus.minimize(
+        target_fn,
+        target_fn.d,
+        target_fn.k,
+        args.budget,
+        n_init=args.initial_acquisitions,
         m=args.m,
-        initial_acquisitions=args.initial_acquisitions,
-        budget=args.budget,
-        batch_size=args.batch_size,
-        fixed_l=args.fixed_l,
+        periodic=getattr(target_fn, "periodic", None),
+        profile=profile,
         distance=args.distance,
-        save_path=save_path,
+        fixed_l=args.fixed_l,
+        batch_size=args.batch_size,
+        include_zero=hasattr(target_fn, "env_id"),
+        seed=args.seed,
         resume=resume,
+        callback=checkpoint,
         verbose=args.verbose,
     )
 
