@@ -1,7 +1,8 @@
 % Target: Journal of Computational and Graphical Statistics (JCGS).
-% Layout follows the JCGS example template (template/jcgs_template.tex, Overleaf, 2015):
-% blind toggle, margins, 1.45 body spacing, <= 7 keywords, SUPPLEMENTAL MATERIALS block.
-% See GUIDELINES.md for what is and is not confirmed about current journal policy.
+% Layout follows the JCGS example template (template/jcgs_template.tex) with the
+% current author instructions (GUIDELINES.md): 12pt article, no special macros,
+% double spacing, 3-6 keywords in alphabetical order, ~8000 words / ~35 pages total
+% INCLUDING appendices, references, tables and figures. Submit the .bbl too.
 % Code: branch adapt_rho (src/bofus/{rkhs,gp,acquisition}.py).
 \documentclass[12pt]{article}
 \usepackage{amsmath,amssymb,amsthm}
@@ -23,7 +24,7 @@
 \newtheorem{proposition}{Proposition}
 \newtheorem{corollary}{Corollary}
 
-\newcommand{\blind}{1} % 1 = anonymous version for review
+\newcommand{\blind}{0} % JCGS default is single-anonymous; 1 only if we opt for double-anonymous
 
 \begin{document}
 
@@ -47,15 +48,15 @@
 
 \bigskip
 \begin{abstract}
-\todo{at most 200 words (ASA style guide; confirm)}
+\todo{at most 200 words (ASA style guide)}
 \end{abstract}
 
 \noindent%
-{\it Keywords:} Bayesian optimization; Gaussian processes; reproducing kernel Hilbert spaces; functional data; \todo{7 or fewer total}
+{\it Keywords:} Bayesian optimization; Functional data; Gaussian processes; Reproducing kernel Hilbert spaces \todo{3--6, alphabetical}
 \vfill
 
 \newpage
-\spacingset{1.45}
+\spacingset{1.9} % guidelines ask for double spacing; the 2015 template used 1.45
 
 \section{Introduction}
 
@@ -113,7 +114,8 @@ Our contributions are:
 \section{Background}
 \label{sec:background}
 \todo{GP regression and EI; FBO problem statement; sparse RKHS candidates (our NeurIPS
-paper, cited non-anonymously as third-party work for the blind version); RBF RKHS
+paper: must be cited, and the cover letter must say what is new relative to it
+and whether it is copyrighted); RBF RKHS
 facts: nesting in the lengthscale, restriction to a box is an isometry
 \citep{steinwart2006explicit}.}
 
@@ -184,14 +186,28 @@ angle inputs (pendulums, Swimmer, Ant). Show learned policies graphically.}
 \section{Discussion}
 \label{sec:discussion}
 
+\section*{Acknowledgments}
+\todo{}
+
+\section*{Funding}
+\todo{grants, or state that no funding was obtained}
+
+\section*{Disclosure statement}
+The authors report there are no competing interests to declare. \todo{confirm}
+
+\section*{Declaration of generative AI use}
+\todo{required: state whether and how generative AI was used in the research and in
+preparing the manuscript (we have used Claude Code for code and drafting)}
+
 \bigskip
 \begin{center}
 {\large\bf SUPPLEMENTAL MATERIALS}
 \end{center}
 \begin{description}
-\item[Code:] \todo{bofus package and scripts to reproduce every table and figure (JCGS
-reproducibility review); results archive.}
-\item[Appendix:] \todo{proofs, extra ablations, hyperparameters, timings.}
+\item[Code:] \todo{bofus package and scripts to reproduce every table and figure; code
+and data supplements are expected by the journal; results archive.}
+\item[Online supplement:] \todo{proofs, extra ablations, hyperparameters, timings. In-paper
+appendices count toward the ~35-page budget, so most of this goes here.}
 \end{description}
 
 \bibliographystyle{agsm}

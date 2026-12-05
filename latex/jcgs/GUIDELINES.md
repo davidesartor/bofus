@@ -1,37 +1,57 @@
 # JCGS submission notes
 
-## Template
-`template/jcgs_template.tex` is the JCGS example template from Overleaf
-("Journal of Computational and Graphical Statistics Example", provided by the
-journal as of 2015-09-02, CC BY 4.0):
-https://www.overleaf.com/latex/templates/journal-of-computational-and-graphical-statistics-example/hyjbyfybygdx
+Source: JCGS "Instructions for authors" (Taylor & Francis, updated 10-06-2026),
+saved from the journal page as a PDF by David. Template: `template/jcgs_template.tex`
+(Overleaf copy of the JCGS example, 2015). The instructions link a newer "JCGS LaTeX
+template" zip; we have not downloaded it yet, so compare before submitting.
 
-It is a plain `article` file, no class or style files:
-- 12pt article, `natbib`, margins via `\addtolength`
-- `\blind` toggle: 0 = title block with authors, 1 = anonymous title only
-- `\spacingset{1}` for front matter, `\spacingset{1.45}` for the body
-- abstract, then "7 or fewer keywords"
-- a SUPPLEMENTAL MATERIALS block before the references, one `\item` per file
-  (code package, data sets), each with a short description and file type
+## Scope
+Articles or Short Technical Notes. Principal criterion: strength of the contribution to
+computational statistics and/or data visualization. Write for readers with a strong
+statistics background who are not experts in computing. Theory is welcome if relevant
+to computational statistics and illustrated by practical applications.
 
-`main.tex` follows this layout.
+## Review
+- Single-anonymous by default, double-anonymous on request (`\blind` = 0 by default).
+- PDF for initial submission, plus LaTeX sources as one zip marked "LaTeX Source Files".
+  The PDF goes in as "Manuscript - with author details" (or "- anonymous").
+- Submission through the Taylor & Francis Submission Portal. Crossref originality check.
+- Conference papers: allowed, but the journal version must be more substantial and
+  complete, written for a statistical audience, not violate copyright, and must cite the
+  conference paper. **The cover letter must say what is new relative to the NeurIPS paper
+  and whether that paper is copyrighted.**
+- Unpublished papers / tech reports cited and needed for review: upload as
+  "Supplements for Review".
 
-## Guidelines: confirmed vs. still to check
-The Taylor & Francis instructions page
-(https://www.tandfonline.com/action/authorSubmission?journalCode=ucgs20&page=instructions)
-refuses automated access (HTTP 403), so the current policy has NOT been verified.
-Open it in a browser and fill in the unchecked items.
+## Length
+About 8,000 words, roughly 35 double-spaced pages (26-27 lines per page), **including all
+appendices, references, tables and figures**. Over-long papers are discouraged.
 
-Known from secondary sources (confirm):
-- [ ] Abstract at most 200 words (ASA style guide, older)
-- [ ] Code and data submitted as online supplements (JCGS expects this per
-      https://arxiv.org/abs/2209.15602)
-- [ ] At most 7 keywords (template placeholder)
+## Formatting
+- 8.5 x 11 in, double-spaced throughout (keywords and references too), margins >= 1 in,
+  font >= 12 pt, pages numbered consecutively.
+- LaTeX "article" style, no special macros. BibTeX encouraged; **submit the .bbl file**.
+- Abstract, then 3 to 6 keywords or phrases in alphabetical order.
+- Order: title page; abstract; keywords; intro, methods, results, discussion;
+  acknowledgments; declaration of interest; references; appendices.
+- Figures and tables numbered with Arabic numerals, placed in the body right after
+  first reference (not at the end). On acceptance: LaTeX/plain text plus a separate file
+  per figure. Figures 1200 dpi line art / 600 grayscale / 300 color; formats PS, JPEG,
+  TIFF (others: see T&F electronic artwork document).
+- Tables must be understandable without the text; supply editable files.
+- American spelling; double quotation marks; SI units.
+- References: ASA style guide. Abstract limit of 200 words comes from the ASA style
+  guide (not repeated in these instructions).
 
-Still unknown:
-- [ ] Page / length limit for the main text
-- [ ] Single- vs double-anonymous review (decides `\blind` and how we cite the NeurIPS paper)
-- [ ] Reference style / .bst (template uses inline natbib author-year; we use `agsm`)
-- [ ] Reproducibility review process and what the code supplement must contain
-- [ ] Figure format requirements
-- [ ] Submission system
+## Required statements and items
+- [ ] Full names, affiliations (ORCiDs) on the cover page; corresponding author
+- [ ] CRediT roles at submission
+- [ ] Funding statement (or "no funding was obtained")
+- [ ] Disclosure statement ("The authors report there are no competing interests to declare.")
+- [ ] **Declaration of generative AI use** in research and manuscript preparation
+- [ ] Code and datasets as online supplements (expected; published via Figshare)
+- [ ] Optional: video abstract, image descriptions (alt text)
+
+## Charges
+No submission or page charges. Color online is free; color in print is $400 per figure
+($75 each beyond 4). Open access optional via APC.
