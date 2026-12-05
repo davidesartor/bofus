@@ -20,6 +20,17 @@ class Problem:
     optimum: float | None  # known infimum, for regret only: methods must not use it
 
 
+def _physics_targets() -> dict[str, Callable[[], TestFunction]]:
+    from targets.physics import Column, Goddard, OrbitTransfer
+
+    return dict(
+        column_pinned=partial(Column, "pinned"),
+        column_clamped=partial(Column, "clamped"),
+        goddard=Goddard,
+        orbit_transfer=OrbitTransfer,
+    )
+
+
 def _gym_targets() -> dict[str, Callable[[], TestFunction]]:
     # gymnasium is an experiments-group dependency, keep the synthetic suite importable without it
     try:
@@ -42,6 +53,7 @@ TARGETS: dict[str, Callable[[], TestFunction]] = dict(
     hartmann_projection=partial(Projection, Hartmann3(normalized=True)),
     rosenbrock_projection=partial(Projection, Rosenbrock(d=4, normalized=True)),
     michalewicz_projection=partial(Projection, Michalewicz(d=5, normalized=True)),
+    **_physics_targets(),
     **_gym_targets(),
 )
 
