@@ -73,7 +73,10 @@ def test_suggest_stays_in_the_box_and_beats_the_data():
         u1, u2 = (z1 - lo) / (hi - lo), (z2 - lo) / (hi - lo)
         return jnp.square(u1[:, None, :] - u2[None, :, :])
 
-    z = suggest(jr.key(1), features, lo, hi, Zp, yp, raw_samples=128, num_restarts=4)
+    def draw(key, n):
+        return jr.uniform(key, (n, 2), minval=lo, maxval=hi)
+
+    z = suggest(jr.key(1), features, draw, lo, hi, Zp, yp, raw_samples=128, num_restarts=4)
     assert z.shape == (2,) and bool(jnp.all((z >= lo) & (z <= hi)))
     assert float(jnp.min(jnp.sum(jnp.square(Z - z), axis=-1))) > 1e-8
 

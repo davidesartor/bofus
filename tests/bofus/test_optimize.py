@@ -46,6 +46,21 @@ def test_every_cell_runs(target, representation, geometry):
         assert bool(jnp.all(result.f.l == result.f.l[0])) and bool(jnp.all(result.f.x == result.f.x[0]))
 
 
+@pytest.mark.parametrize("sampler", ["prior", "uniform"])
+def test_both_samplers_give_mixtures_within_the_bounds(target, sampler):
+    l_range, a_range = (1e-2, 0.5), (-2.0, 2.0)
+    result = bofus.minimize(
+        target, target.d, target.k, budget=5, n_init=4, m=3, sampler=sampler,
+        l_range=l_range, a_range=a_range, **FAST,
+    )
+    f = result.f
+    assert f.l.shape == f.x.shape == (5, 1, 3, 1) and f.a.shape == (5, 1, 3)
+    assert bool(jnp.all((f.l >= l_range[0] * (1 - 1e-9)) & (f.l <= l_range[1] * (1 + 1e-9))))
+    assert bool(jnp.all((f.x >= -1.0) & (f.x <= 1.0)))
+    assert bool(jnp.all((f.a >= a_range[0]) & (f.a <= a_range[1])))
+    assert bool(jnp.all(jnp.isfinite(result.y)))
+
+
 def test_fixed_l_shares_one_lengthscale(target):
     for representation in ("fixed", "free"):
         result = bofus.minimize(

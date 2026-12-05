@@ -1,5 +1,5 @@
 """Analytic LogEI and its optimization over a box, as BoTorch's optimize_acqf defaults:
-raw_samples uniform draws, num_restarts starts by Boltzmann selection (eta = 1, argmax kept),
+raw_samples draws (uniform in the box in BoTorch), num_restarts starts by Boltzmann selection (eta = 1, argmax kept),
 L-BFGS-B from each start, the best result.
 """
 
@@ -82,6 +82,7 @@ def boltzmann_select(
 def suggest(
     key: Key,
     features: Features,
+    draw: Callable[[Key, int], Float[Array, "n p"]],
     lo: Float[Array, "p"],
     hi: Float[Array, "p"],
     Z: Float[Array, "n p"],
@@ -90,7 +91,7 @@ def suggest(
     num_restarts: int = 10,
 ) -> Float[Array, "p"]:
     """Fit the GP to standardized y (nan = padding) at parameters Z, then maximize LogEI of -y
-    (BoTorch maximizes) over the box [lo, hi]."""
+    (BoTorch maximizes) over the box [lo, hi], from raw_samples candidates draw(key, raw_samples)."""
     F = features(Z, Z)
     h = gp.fit(F, -y_std)
     post = gp.Posterior.condition(h, F, -y_std)
@@ -102,7 +103,7 @@ def suggest(
         return -log_expected_improvement(-mean, jnp.sqrt(var), -best_f)
 
     key_raw, key_select = jr.split(key)
-    raw = jr.uniform(key_raw, (raw_samples, len(lo)), minval=lo, maxval=hi)
+    raw = draw(key_raw, raw_samples)
     scores = -jax.lax.map(neg_log_ei, raw, batch_size=64)
     starts = raw[boltzmann_select(key_select, scores, num_restarts, eta=1.0)]
     solve = lambda z0: vlse.optim.minimise(neg_log_ei, z0, bounds=(lo, hi), max_iterations=200)

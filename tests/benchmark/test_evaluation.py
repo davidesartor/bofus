@@ -29,15 +29,18 @@ def test_oracle_enforces_budget_and_records(oracle):
     assert oracle.best == min(oracle.ys)
 
 
-def test_random_prior_spends_the_budget(oracle):
+@pytest.mark.parametrize("name", ["random_prior", "random_uniform"])
+def test_random_search_spends_the_budget(oracle, name):
     with pytest.raises(BudgetExhausted):
-        METHODS["random_prior"](jr.key(0), oracle)
+        METHODS[name](jr.key(0), oracle)
     assert oracle.n == oracle.budget
     assert bool(jnp.all(jnp.isfinite(jnp.asarray(oracle.ys))))
+    u = oracle.candidates[-1]
+    assert u.l.shape == (1, 8, 1) and bool(jnp.all((u.l >= 1e-3 - 1e-12) & (u.l <= 1.0 + 1e-12)))
 
 
 def test_ours_and_the_cells_spend_the_budget():
-    for name in ("ours", "fixed_ard"):
+    for name in ("ours", "ours_uniform", "fixed_ard"):
         oracle = Oracle(TARGETS["gramacylee_ridge"](), budget=5, n_init=4)
         METHODS[name](jr.key(0), oracle, m=2)  # bofus.minimize stops at the budget itself
         assert oracle.n == oracle.budget

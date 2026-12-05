@@ -8,12 +8,13 @@ method; third-party code goes under <method>/vendor/ with its license.
 from functools import partial
 from typing import Callable
 
-from . import botorch_fixed, cmaes, ffbo, kundu, ours, random_prior, shilton, vien
+from . import botorch_fixed, cmaes, ffbo, kundu, ours, random_prior, random_uniform, shilton, vien
 
 METHODS: dict[str, Callable] = {
     # ours: free atoms in the ambient RKHS (the free_rkhs cell of the 2x2 design), and ablations
     "ours": ours.run,
     "ours_l2": partial(ours.run, geometry="l2"),
+    "ours_uniform": partial(ours.run, sampler="uniform"),
     # the NeurIPS method: one fixed squared lengthscale. Placeholder grid until the NeurIPS
     # lengthscales are mapped to squared lengthscales on [-1, 1] (latex/jcgs2027/EXPERIMENTS.md)
     "ours_fixed_l0.16": partial(ours.run, fixed_l=0.16),
@@ -26,6 +27,7 @@ METHODS: dict[str, Callable] = {
     "free_ard": partial(ours.run, representation="free", geometry="ard"),
     # references
     "random_prior": random_prior.run,
+    "random_uniform": random_uniform.run,
     # baselines
     "vien": vien.run,
     "shilton": shilton.run,

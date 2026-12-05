@@ -8,9 +8,11 @@ LogExpectedImprovement, optimize_acqf, see gp.py and acquisition.py). Only two t
 - geometry: how two candidates are compared, "ard" (BoTorch's ARD kernel on the parameter
   vector normalized to the unit cube) or "rkhs" / "l2" (the same kernel on function-space
   distances, one lengthscale per output).
+Free atoms can also be drawn differently (sampler): from the function-space prior
+(rkhs.RBFMixture.sample) or uniformly in the parameter box, as BoTorch would.
 
 Function-space features: per output o, the squared distance between candidates is divided
-by its mean over a fixed reference set of uniform parameter draws, times 1/6, so each
+by its mean over a fixed reference set of 64 sampler draws, times 1/6, so each
 output distance has the scale of one unit-interval coordinate (E[(u - v)^2] = 1/6 for
 u, v ~ U(0, 1)); the GP then sees one feature per output.
 """
@@ -74,6 +76,9 @@ def minimize(
     fixed_l: float | None = None,
     l_range: tuple[float | None, float | None] = (None, None),
     a_range: tuple[float, float] = (-3.0, 3.0),
+    sampler: str = "prior",
+    sigma0: float = 1.0,
+    coverage: float = 1.0,
     raw_samples: int = 512,
     num_restarts: int = 10,
     include_zero: bool = False,
@@ -87,7 +92,7 @@ def minimize(
         objective: called as objective(u, x_range=x_range, periodic=periodic).
         d, k: input and output dimension of the candidate functions.
         budget: total evaluations, the n_init initial design included.
-        n_init: initial design size, uniform draws in the parameter box.
+        n_init: initial design size, sampler draws.
         m: atoms per output, default 16 for the fixed basis and 8 free atoms.
         representation: "free" (per-atom log l, x, a) or "fixed" (amplitudes of m atoms at
             Latin hypercube centers with the prior's coverage lengthscale).
@@ -98,6 +103,10 @@ def minimize(
         l_range: squared lengthscale bounds; None defaults to 1e-3 w^2 and d w^2 for the box
             half-width w.
         a_range: amplitude bounds.
+        sampler: how free atoms are drawn for the initial design, the acquisition's raw
+            samples and the feature reference set: "prior" (rkhs.RBFMixture.sample with
+            sigma0 and coverage, clipped to the box) or "uniform" (uniform in the parameter
+            box: log l, x and a). The fixed basis always draws amplitudes uniformly in a_range.
         raw_samples, num_restarts: acquisition optimizer settings, as BoTorch's optimize_acqf.
         include_zero: make the first initial design point the zero function (e.g. the idle
             action in control), a floor the search starts from.
@@ -108,6 +117,8 @@ def minimize(
     l_min, l_max = (float(v) for v in rkhs.default_l_range(d, x_range, l_range))
     if fixed_l is not None:
         l_min = l_max = float(fixed_l)
+    if sampler not in ("prior", "uniform"):
+        raise ValueError(f"sampler must be 'prior' or 'uniform', not {sampler!r}")
     lo_x, hi_x = (jnp.broadcast_to(jnp.asarray(z, float), (k, m, d)).ravel() for z in x_range)
     key_rep, key_ref, key_init, key = jr.split(jr.key(seed), 4)
 
@@ -133,6 +144,16 @@ def minimize(
     else:
         raise ValueError(f"representation must be 'fixed' or 'free', not {representation!r}")
 
+    # n candidates as parameter vectors: from the function-space prior, or uniform in the box
+    def draw(key: Key, n: int) -> Float[Array, "n p"]:
+        if representation == "free" and sampler == "prior":
+            l_range = (l_min, l_max)
+            f = rkhs.RBFMixture.sample(key, (n, k, m, d), x_range, l_range, a_range, sigma0, coverage)
+            log_l = [] if n_l == 0 else [jnp.log(f.l).reshape(n, -1)]
+            z = jnp.concatenate([*log_l, f.x.reshape(n, -1), f.a.reshape(n, -1)], axis=1)
+            return jnp.clip(z, lo, hi)
+        return jr.uniform(key, (n, len(lo)), minval=lo, maxval=hi)
+
     # geometry: squared feature differences between two batches of parameter vectors
     if geometry == "ard":
 
@@ -152,7 +173,7 @@ def minimize(
 
         # each output's distance scaled to one unit-interval coordinate on a reference set
         n_reference = 64
-        reference = jr.uniform(key_ref, (n_reference, len(lo)), minval=lo, maxval=hi)
+        reference = draw(key_ref, n_reference)
         d2 = raw(reference, reference)
         off_diagonal = ~jnp.eye(n_reference, dtype=bool)[..., None]
         scale = jnp.mean(d2, axis=(0, 1), where=off_diagonal & jnp.isfinite(d2)) * 6.0
@@ -173,9 +194,9 @@ def minimize(
             print(f"Evaluation {len(ys) + 1}: current = {y:.6g}, best = {best:.6g}")
         return y
 
-    # initial design: uniform draws in the parameter box, amplitudes last in both representations
+    # initial design: sampler draws, amplitudes last in both representations
     p = len(lo)
-    Z = jr.uniform(key_init, (n_init, p), minval=lo, maxval=hi)
+    Z = draw(key_init, n_init)
     if include_zero:
         Z = Z.at[0, -k * m :].set(0.0)
     ys: list[float] = []
@@ -185,7 +206,7 @@ def minimize(
     # buffers grow in powers of two, padded with copies of the first point and nan values,
     # so each size compiles once
     step = eqx.filter_jit(
-        lambda key, Z, y_std: acquisition.suggest(key, features, lo, hi, Z, y_std, raw_samples, num_restarts)
+        lambda key, Z, y_std: acquisition.suggest(key, features, draw, lo, hi, Z, y_std, raw_samples, num_restarts)
     )
     while len(ys) < budget:
         n = len(ys)
