@@ -52,7 +52,13 @@ INK, MUTED = "#1f1f1f", "#6b6b6b"
 def sample_prior(key, n, m, d, sigma0=1.0, coverage=1.0):
     """n draws of the prior, as numpy arrays l, c (n, m, d) and a (n, m)."""
     f = rkhs.RBFMixture.sample(
-        key, (n, m, d), (L_MIN, float(d)), (-A_MAX, A_MAX), (LO, HI), sigma0=sigma0, coverage=coverage
+        key,
+        (n, m, d),
+        x_range=(LO, HI),
+        l_range=(L_MIN, float(d)),
+        a_range=(-A_MAX, A_MAX),
+        sigma0=sigma0,
+        coverage=coverage,
     )
     return np.asarray(f.l), np.asarray(f.x), np.asarray(f.a)
 
