@@ -19,6 +19,40 @@ below answers one question the paper claims.
   known knob for how fine the optimum is.
 - All baselines were deleted in `cb887b0`; they live at tag `neurips-2026-camera-ready`.
 
+## Design principle: one BO loop, only the representation changes
+Every method runs the SAME loop: same initial design budget, same surrogate model and
+hyperparameter priors, same acquisition (LogEI / qLogEI), same acquisition optimizer
+(probes -> Boltzmann starts -> L-BFGS-B), same box bounds and budget. A method is defined
+only by
+  (1) its candidate set: how parameters map to a function, and
+  (2) its kernel geometry: how two candidates are compared.
+
+This gives a 2 x 2 design that isolates our two ingredients:
+
+|                         | parameter-space ARD kernel        | function-space kernel (RKHS/L2) |
+|-------------------------|-----------------------------------|---------------------------------|
+| fixed basis (grid atoms, only a free) | standard high-dim BO on coefficients | functional metric, fixed atoms |
+| free atoms (x, l, a)    | naive GP on mixture parameters    | **ours**                        |
+
+On a fixed basis the function-space distance is a Mahalanobis distance c^T G c with the
+atoms' Gram matrix G, so the top row compares ARD-Euclidean vs Gram metric on the same
+coefficient vector. The bottom-left cell is the naive parameterization the NeurIPS paper
+argued against (atom permutations give different inputs for the same function).
+The FBO baselines also become candidate-set choices under the same surrogate:
+Kundu = fixed random-function subspace, Shilton = sequence of affine random subspaces,
+Vien = coefficient-only search with KMP sparsification (its own acquisition optimizer is
+the one exception; keep everything else shared).
+
+Surrogate: since we are free to rewrite it, use ONE spec for all cells. Proposal: the
+field's default (BoTorch SingleTaskGP): constant mean, Gaussian likelihood, MAP with
+log-normal priors, standardized y, LogEI. Implement it in our JAX code and cross-check
+against BoTorch on vector inputs in a test, so the parameter-space cells ARE standard BO.
+Prior on the kernel scale: dimension-scaled log-normal on ARD lengthscales (Hvarfner et
+al. 2024); for the single function-space scale rho, a log-normal centered on the data's
+mean inverse distance (as now). REML / Student-t becomes an optional supplement ablation.
+Shared initial design: draws from the function-space prior, projected onto each
+candidate set (fixed basis: amplitudes only).
+
 ## E1  Main comparison (main text: 1 figure + 1 table)
 Q: does one untuned run of our method match or beat tuned competitors?
 - Ours: adaptive l, default settings, ONE configuration everywhere.
