@@ -53,6 +53,14 @@ TARGETS: dict[str, Callable[[], TestFunction]] = dict(
     qubit_transfer=physics.QubitTransfer,
     qubit_x_gate=physics.QubitGate,
     transmon_x_gate=physics.TransmonGate,
+    # classical optics and shape optimisation, see targets/physics/README_classical.md
+    lens_luneburg=partial(physics.GRINLens, "plane"),
+    lens_fisheye=partial(physics.GRINLens, "rim"),
+    drum_lambda1=partial(physics.Drum, 1),
+    drum_lambda2=partial(physics.Drum, 2),
+    chain_catenary=physics.HangingChain,
+    soapfilm_catenoid=partial(physics.SoapFilm, 0.4),
+    soapfilm_goldschmidt=partial(physics.SoapFilm, 0.6),
     **_gym_targets(),
 )
 
