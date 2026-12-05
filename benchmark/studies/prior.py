@@ -49,8 +49,8 @@ INK, MUTED = "#1f1f1f", "#6b6b6b"
 # samplers
 
 
-def sample_prior(key, n, m, d, sigma0=1.0, coverage=1.0):
-    """n draws of the prior, as numpy arrays l, c (n, m, d) and a (n, m)."""
+def sample_prior(key, n, m, d, sigma0=1.0, coverage=1.0, periodic=False):
+    """n draws of the prior, as numpy arrays l, c (n, m, d) and a (n, m); all dims periodic or none."""
     f = rkhs.RBFMixture.sample(
         key,
         (n, m, d),
@@ -58,6 +58,7 @@ def sample_prior(key, n, m, d, sigma0=1.0, coverage=1.0):
         l_range=(L_MIN, float(d)),
         a_range=(-A_MAX, A_MAX),
         sigma0=sigma0,
+        periodic=(True,) * d if periodic else None,
         coverage=coverage,
     )
     return np.asarray(f.l), np.asarray(f.x), np.asarray(f.a)
@@ -92,12 +93,12 @@ def evaluate(l, c, a, x, periodic=False, images=4, chunk=500):
 
 
 @functools.lru_cache(maxsize=None)
-def lengthscale_nodes(sampler, m, d, sigma0=1.0, coverage=1.0):
+def lengthscale_nodes(sampler, m, d, sigma0=1.0, coverage=1.0, periodic=False):
     """Quadrature nodes and weights of the per-dimension law of the squared lengthscale l."""
     if sampler == "prior":
         # log l ~ N(log median, sigma0^2 / d), clipped; the coverage equation averages over that
         # spread, so the median depends on sigma0: read it off a large draw (clipping spares it)
-        l_draw = sample_prior(jr.key(0), 4096, m, d, sigma0=sigma0, coverage=coverage)[0]
+        l_draw = sample_prior(jr.key(0), 4096, m, d, sigma0=sigma0, coverage=coverage, periodic=periodic)[0]
         l_med = float(np.exp(np.median(np.log(l_draw))))
         z, w = HERMITE
         l = np.clip(l_med * np.exp(sigma0 / np.sqrt(d) * z), L_MIN, d)
@@ -127,7 +128,7 @@ def g_dim(x1, x2, l, periodic):
 
 def kernel_1d(x1, x2, sampler, m, d, periodic=False, sigma0=1.0, coverage=1.0):
     """Per-dimension factor E_l[g] on a pair of point arrays (any broadcastable shapes)."""
-    l, w = lengthscale_nodes(sampler, m, d, sigma0, coverage)
+    l, w = lengthscale_nodes(sampler, m, d, sigma0, coverage, periodic)
     g = g_dim(np.asarray(x1)[..., None], np.asarray(x2)[..., None], l, periodic)
     return g @ w
 
@@ -171,7 +172,7 @@ def check_formula(n=20000, ms=(2, 8, 32)):
             for m in ms:
                 key, k = jr.split(key)
                 x = np.stack(np.meshgrid(*[np.linspace(LO, HI, 21 if d == 1 else 9)] * d, indexing="ij"), -1).reshape(-1, d)
-                f = evaluate(*sample_prior(k, n, m, d), x, periodic)
+                f = evaluate(*sample_prior(k, n, m, d, periodic=periodic), x, periodic)
                 emp = np.cov(f, rowvar=False)
                 ana = covariance(x[:, None, :], x[None, :, :], "prior", m, periodic)
                 # Monte Carlo standard error of a covariance entry ~ sqrt((K11 K22 + K12^2) / n)
