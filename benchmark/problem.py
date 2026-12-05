@@ -61,6 +61,10 @@ TARGETS: dict[str, Callable[[], TestFunction]] = dict(
     chain_catenary=physics.HangingChain,
     soapfilm_catenoid=partial(physics.SoapFilm, 0.4),
     soapfilm_goldschmidt=partial(physics.SoapFilm, 0.6),
+    grating_triplicator=partial(physics.PhaseGrating, d=1, M=3),
+    grating_spots3x3=partial(physics.PhaseGrating, d=2, M=3),
+    poisson_control=physics.PoissonControl,
+    topology_mbb=physics.Topology,
     **_gym_targets(),
 )
 

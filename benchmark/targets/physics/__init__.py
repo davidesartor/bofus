@@ -3,7 +3,10 @@
 from .brachistochrone import Brachistochrone
 from .catenary import HangingChain, SoapFilm
 from .drum import Drum
+from .grating import PhaseGrating
 from .lens import GRINLens
 from .newton import Newton2D, NewtonRadial
+from .poisson import PoissonControl
 from .quantum import CoupledOscillator, DoubleWell, MathieuRing, RayleighRitz, TripleWell
 from .qubit import PulseControl, QubitGate, QubitTransfer, TransmonGate
+from .topology import Topology
