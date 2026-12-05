@@ -42,7 +42,7 @@ Given n observed input functions u_i and values y_i:
 
 The FGA update adds a combination of (u − u_i) to u. Every iterate therefore stays in the span of
 the starting function and the observed inputs. With the incumbent as the start, that is the span
-of the initial design plus constants. The initial design is `benchmark.initial_design`: n_init
+of the initial design plus constants. The initial design is `bofus.rkhs.RBFMixture.sample`: n_init
 draws from our RBF prior with m atoms each. So every candidate is exactly an RBF mixture over the
 n_init·m initial atoms plus a constant offset per output (`ffgp.SpanFunction`). It is stored as a
 coefficient array θ ∈ R^{k×(n_init·m+1)}.
@@ -89,7 +89,7 @@ Our output space is a single point, Ω_y = {t₀}, so Y = R.
 
 ## Deviations from the paper and code
 
-- **Initial design:** n_init draws from our function prior (`initial_design`). The paper draws
+- **Initial design:** n_init draws from our function prior (`RBFMixture.sample`). The paper draws
   random parametric functions per setting.
 - **Search space:** the span of the initial design's atoms plus constants. This is exactly where
   the paper's FGA iterates live given our initial functions (see above). It replaces the code's

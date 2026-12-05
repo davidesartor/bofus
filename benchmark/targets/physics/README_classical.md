@@ -1,7 +1,7 @@
 # Classical optics and shape-optimisation targets
 
 Seven targets with optimisers known from classical physics, all on `d = 1`, `k = 1`, registered in
-`evaluation.problem.TARGETS`. The candidate `u: [-1, 1] -> R` is unconstrained (prior amplitudes about
+`benchmark.targets.TARGETS`. The candidate `u: [-1, 1] -> R` is unconstrained (prior amplitudes about
 [-3, 3]); each target maps it to a feasible design by a fixed transform, is deterministic and finite
 for every input, and is to be minimised. Tests: `tests/test_targets_optics_shape.py`.
 

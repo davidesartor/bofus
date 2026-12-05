@@ -2,7 +2,7 @@
 
 A non-model-based black-box reference. CMA-ES (Hansen and Ostermeier 2001; Hansen 2016,
 "The CMA Evolution Strategy: A Tutorial", arXiv:1604.00772) searches the k*m coefficients
-`a` of the shared fixed basis `benchmark.fixed_basis(jax.random.fold_in(key, 0), problem, m)`;
+`a` of the shared fixed basis `bofus.fixed_basis(jax.random.fold_in(key, 0), d, k, m, X_RANGE, periodic)`;
 the candidate function is `basis.mixture(a.reshape(k, m))`, evaluated only through the
 oracle. The basis key is the same as in the other fixed-basis baselines, so for a given
 seed all of them search the same basis.
@@ -20,7 +20,7 @@ Install with `uv pip install cma`; the import is lazy, so `import baselines` wor
 | Setting | Value | Source |
 |---|---|---|
 | search dimension n | k*m, `m = 16` by default (hyperparameter `m`) | task design, shared fixed basis |
-| bounds | `A_RANGE = (-3, 3)` per coefficient, via pycma's `bounds` option | `benchmark.design.A_RANGE` |
+| bounds | `A_RANGE = (-3, 3)` per coefficient, via pycma's `bounds` option | `A_RANGE` in `cmaes/__init__.py` |
 | boundary handling | pycma default `BoundaryHandler='BoundTransform'` (candidates from `ask()` are always feasible) | `cma.CMAOptions()` |
 | population size | pycma default `4 + floor(3 ln n)` (12 for n = 16, 14 for n = 32) | `cma.CMAOptions()` `popsize` |
 | all other strategy parameters | pycma defaults (active CMA, recombination weights, learning rates, step-size adaptation, termination criteria) | `cma.CMAOptions()` |
@@ -33,8 +33,8 @@ Note that pycma seeds the *global* `numpy.random` state with `seed` (its default
 
 ## Budget
 
-There is no separate initial design: `problem.n_init` is ignored, and every candidate
-evaluated by CMA-ES, the first generation included, counts toward `problem.budget`.
+There is no separate initial design: `oracle.n_init` is ignored, and every candidate
+evaluated by CMA-ES, the first generation included, counts toward `oracle.budget`.
 The ask/tell loop runs until the oracle raises `BudgetExhausted`; a generation interrupted
 by it is never told to CMA-ES (the exception propagates out of the generation).
 
@@ -47,7 +47,7 @@ method never returns early. With the budgets used here this is not expected to h
 
 For multimodal problems IPOP-CMA-ES (Auger and Hansen 2005: restarts with the population
 size doubled each time) or BIPOP-CMA-ES (Hansen 2009) is commonly recommended. It is
-registered separately as `cmaes_ipop` and implemented only with pycma's own API:
+listed separately as `cmaes_ipop` and implemented only with pycma's own API:
 `cma.fmin2(f, x0, sigma0, options, restarts=9, incpopsize=2, bipop=False)`, with the
 same basis, bounds, sigma0, seed and options as `cmaes`, and x0 passed as a callable so
 each restart starts from a fresh uniform point. Hyperparameters: `m` (16) and

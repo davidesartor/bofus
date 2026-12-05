@@ -55,7 +55,7 @@ Proposition 1) and the chain rule.
 |---|---|---|
 | `acquisition` | `"ei"` | paper offers PI/EI/UCB; EI is among the best in Table 1/2. `"ucb"` also available |
 | `m` (centres after KMP) | 8 | our choice, matches the harness's `random_prior` default. The paper uses 2 (synthetic), 3 (MNIST), 16 (RL) |
-| `l1` (RKHS bandwidth) | prior coverage lengthscale for `m` atoms (`benchmark.fixed_basis`) | our choice. The paper uses the ground-truth bandwidth (synthetic) or the median trick (RL) |
+| `l1` (RKHS bandwidth) | prior coverage lengthscale for `m` atoms (`bofus.fixed_basis`) | our choice. The paper uses the ground-truth bandwidth (synthetic) or the median trick (RL) |
 | GP kernel `K` | RBF on RKHS distance | paper, Experiments section |
 | `l2`, `s2`, noise `g` | ML-II, L-BFGS-B, `gp_restarts=4` starts in a log box (`l2` in `[1e-2, 1e2] x` median squared distance, `s2` in `[0.05, 20]`, `g` in `[1e-6, 1]`) on standardized `y` | paper tunes `l2` (σ2) by marginal likelihood; `s2`, `g` and the boxes are our choice |
 | `n_atoms` (N centres of `h{0}`) | 32 | paper: "large enough", unspecified |
@@ -65,7 +65,7 @@ Proposition 1) and the chain rule.
 | `step_size` | 0.5 | step `a_l = step_size * sqrt(l2) / (|g|_H sqrt(l+1))`, see deviations |
 | `lam` (Lagrange multiplier of the norm bound) | 0.01 | paper treats λ as a hyperparameter, value unspecified |
 | `ucb_nu`, `ucb_delta` | 1, 0.1 | `β_t = ν 2 log(t^{n/2+2} π²/(3δ))` as quoted in the paper, `ν=1` from paper; `δ` unspecified |
-| initial design | `problem.n_init` functions | see deviations |
+| initial design | `oracle.n_init` functions | see deviations |
 
 ## Deviations and choices
 
@@ -79,7 +79,7 @@ Proposition 1) and the chain rule.
 3. **Sign of λ.** Eq. (4) writes `+ λ h`. For the norm bound `|h| <= C` to act as a
    constraint the multiplier must penalize the norm, so we ascend `u(h) - λ/2 |h|^2`
    (`λ >= 0`).
-4. **Initial design.** We use `benchmark.initial_design` (centres and amplitudes from our
+4. **Initial design.** We use `bofus.rkhs.RBFMixture.sample` (centres and amplitudes from our
    function prior) but replace each atom's lengthscale with the fixed RKHS bandwidth `l1`, so
    that the initial functions lie in `H_k` and have exact RKHS distances. The paper does not
    describe its initial design.
@@ -94,7 +94,7 @@ Proposition 1) and the chain rule.
    the *dense* iterate, and only then sparsified by KMP, so the evaluated function's
    acquisition can be lower. We keep the best iterate along each path, not only the last.
 9. **No amplitude box.** Coefficients are unconstrained apart from the λ-penalty, as in the
-   paper; they can leave the prior's amplitude range `A_RANGE`.
+   paper; they can leave the prior's amplitude range (-3, 3).
 
 ## Ambiguities in the paper
 

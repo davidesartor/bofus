@@ -48,7 +48,7 @@ outputs.
 | `subspace_dim` (paper's `d`) | 1 | supplementary, experimental details ("`d = 1` dimensional search subspace") |
 | `inner_budget` (paper's `T`) | 30 | supplementary ("`T = 30` inner loop iterations (fixed budget on the inner loop)") |
 | number of subspaces `S` | until the budget is spent | the paper uses `S = 4` for about 125 evaluations. We keep `T` fixed and let the budget set `S` |
-| initial design | `problem.n_init` GP draws | paper uses 5. The harness sets the size |
+| initial design | `oracle.n_init` GP draws | paper uses 5. The harness sets the size |
 | `kappa_lengthscale` | 0.3 (in units of the box width, so 0.6 on [-1, 1]) | supplementary ("SE covariance prior kappa ... length-scale 0.3" on `A = [0, 1]`) |
 | kappa variance | 1 | paper's kernels have no amplitude |
 | model kernel `K` | L2-SE, ML lengthscale and nugget | Sec. "Modelling the Objective", approach 2; supplementary |
@@ -83,5 +83,5 @@ outputs.
 - **Acquisition optimiser.** SVMHeavy uses DIRect. We use random search followed by L-BFGS-B.
 - **`beta_t` exponent.** We use `t^{q/2+2}` with real division. SVMHeavy's C++ `d/2` may be
   integer division, which gives `t^2` for `q = 1`.
-- **Periodicity** (`problem.periodic`) is ignored. `kappa` is a plain SE kernel on the box.
+- **Periodicity** (`oracle.periodic`) is ignored by the model: `kappa` is a plain SE kernel on the box (the candidates still wrap when evaluated).
 - **Noise.** The targets are deterministic. The nugget is still fitted, as in the paper.

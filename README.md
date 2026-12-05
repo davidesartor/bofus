@@ -1,7 +1,7 @@
 ## Overview
 
 Functional Bayesian Optimization (FBO) over sparse RKHS manifolds, following the NeurIPS 2026 paper *Bayesian Optimization on Function Spaces via Sparse RKHS Manifolds*.
-Candidates are RBF mixtures with per-atom lengthscales; a GP over functions scores them with Monte Carlo qLogEI, and the number of atoms grows in stages.
+Candidates are RBF mixtures with per-atom lengthscales, drawn from a function-space prior and compared in an ambient RKHS (or its L2 limit), on bounded or periodic domains. The surrogate and acquisition are a JAX replica of off-the-shelf BoTorch (SingleTaskGP, analytic LogEI, optimize_acqf), cross-checked against BoTorch in the tests.
 
 The code, baselines and sweep that reproduce the paper live at tag [`neurips-2026-camera-ready`](../../tree/neurips-2026-camera-ready).
 
@@ -10,21 +10,21 @@ The code, baselines and sweep that reproduce the paper live at tag [`neurips-202
 ```
 .
 ├── src/bofus/            # The installable library
-│   ├── optimize.py       # bofus.minimize: the BO loop
-│   ├── kernels.py        # Kernel profiles of distance (RBF, Matérn)
-│   ├── rkhs.py           # RBF mixtures and distances between functions
-│   ├── gp.py             # GP over functions: fit and conditioning
-│   ├── acquisition.py    # qLogEI and its optimization
-│   └── utils.py          # Latin hypercube sampling, rescaling, timing
+│   ├── optimize.py       # bofus.minimize: the BO loop (representation x geometry), fixed_basis
+│   ├── rkhs.py           # RBF mixtures on a box, the function-space prior, RKHS / L2 distances
+│   ├── gp.py             # The BoTorch-replica GP: priors, MAP fit, posterior
+│   ├── acquisition.py    # Analytic LogEI and its optimization (raw samples, restarts, L-BFGS-B)
+│   └── utils.py          # Latin hypercube sampling, rescaling, masking, timing
 ├── benchmark/            # JCGS experiments, not installed (see benchmark/README.md)
-│   ├── targets/          # One module per problem class: ridge, projection, gymnasium, physics
-│   ├── methods/          # Ours, the 2x2 cells and one package per baseline
-│   ├── problem.py, oracle.py, registry.py, design.py, configs.py   # the harness
+│   ├── targets/          # TARGETS, one module per problem class: ridge, projection, gymnasium, physics
+│   ├── methods/          # METHODS: ours, the 2x2 cells, random search and one package per baseline
+│   ├── oracle.py         # Oracle: evaluates candidates, records everything, enforces the budget
 │   ├── run.py            # One (method, target, seed) run
 │   ├── sweep.sh          # Many runs (local pool or SLURM array)
-│   └── summarize.py      # Results to parquet
-├── scripts/legacy/       # Frozen pre-JCGS runner and dashboard
-├── tests/bofus/          # Library tests
+│   ├── summarize.py      # Results to parquet
+│   └── studies/          # Standalone studies (e.g. the prior's covariance)
+├── tests/helpers.py      # Helpers shared by the tests
+├── tests/bofus/          # Library tests, including the cross-check against BoTorch
 ├── tests/benchmark/      # Harness, target and baseline tests
 └── latex/                # Papers
 ```
@@ -81,13 +81,15 @@ include `representation="free" | "fixed"`, `geometry="rkhs" | "l2" | "ard"`, `sa
 ## Running
 
 ```bash
-uv run python -m benchmark.run --config ours --target ackley_ridge --seed 0
-CONFIGS="ours cmaes" SEEDS=20 benchmark/sweep.sh   # SLURM=1 for an array job
+uv run python -m benchmark.run --method ours --target ackley_ridge --seed 0
+METHODS="ours cmaes" SEEDS=20 benchmark/sweep.sh   # SLURM=1 for an array job
 uv run python -m benchmark.summarize                # results/jcgs2027/{traces,runs}.parquet
 ```
 
-Configurations are named in `benchmark/configs.py`, targets in `benchmark/problem.py`. The old
-runner and dashboard are frozen in `scripts/legacy/` (see its README).
+Methods are named in `benchmark/methods/__init__.py` (`METHODS`), targets in
+`benchmark/targets/__init__.py` (`TARGETS`); results go to
+`results/jcgs2027/{target}/{method}/seed_{seed}.npz`. The pre-JCGS runner and dashboard were
+removed; they remain in the git history (e.g. tag `neurips-2026-camera-ready`).
 
 ## Tests
 

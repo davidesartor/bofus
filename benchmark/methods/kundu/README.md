@@ -62,10 +62,10 @@ over components.
 | `m` | 8 | both | Atoms per draw from rho. rho is the harness prior `RBFMixture.sample` (as `random_prior`, m = 8); the paper's rho is problem specific (e.g. a squared-exponential GP with lengthscale 0.2 for poisson). |
 | `n_pool` | 10000 | both | Pool of free rho draws. Paper code: B = 10000 pre-run samples (`settings.py`). |
 | `rad_scale` | 1.5 | both | Paper: "ell is 1.5 times the maximum absolute value of any coefficient". |
-| `n_init` | `problem.n_init` | both | Paper: N_init = 10. |
+| `n_init` | `oracle.n_init` | both | Paper: N_init = 10. |
 | BO | Ax `Client` defaults | both | Paper: Ax with expected improvement; `bo.py` uses `Client()` defaults. Seeded with `initialization_random_seed` and `torch.manual_seed`. |
-| `n_grad` | `problem.n_init` | asm | Number B of gradients. Paper: B = 10000 adjoint gradients, free. Here each costs evaluations (below). |
-| `m_grad` | 8 | asm | Atoms per output of the fixed probe basis (`benchmark.fixed_basis`: Latin hypercube centers, coverage lengthscale). Not in the paper (their gradients live on the FE mesh). Must be well above R, else span(q) is the whole probe span. |
+| `n_grad` | `oracle.n_init` | asm | Number B of gradients. Paper: B = 10000 adjoint gradients, free. Here each costs evaluations (below). |
+| `m_grad` | 8 | asm | Atoms per output of the fixed probe basis (`bofus.fixed_basis`: Latin hypercube centers, coverage lengthscale). Not in the paper (their gradients live on the FE mesh). Must be well above R, else span(q) is the whole probe span. |
 | `step` | 1e-3 | asm | Forward-difference step on a probe atom's amplitude (atoms have peak 1, rho draws amplitude ~1). Not in the paper. |
 
 ## ASM in a black-box setting
@@ -103,7 +103,7 @@ before BO starts. The FD probes are not given to Ax (they are not in the subspac
   each, then a second eigenanalysis); this is not described in the paper and is not reproduced.
 - In the paper, the Rand basis and the initial design are drawn from the same set of B samples
   (possibly overlapping); here from the free pool, the same way.
-- Periodic dimensions: the inner products use `bofus.rkhs.inner` with `problem.periodic`, and
+- Periodic dimensions: the inner products use `bofus.rkhs.inner` on mixtures carrying `oracle.periodic`, and
   candidates are evaluated with it by the target, but rho and the probe basis ignore periodicity.
 - Ax version: the authors' Ax version is unknown; tested with ax-platform 1.3.1 (Client API).
   The paper's statement that "Ax specifically checks [the zero function] at initialization"
