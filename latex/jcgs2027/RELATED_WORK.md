@@ -17,7 +17,8 @@ papers before citing. Not yet read in full.
 
 ## B. Fixed finite parameterization + standard BO (off-the-shelf BoTorch)
 - Dimension-scaled vanilla BO (Hvarfner et al. 2024): BoTorch SingleTaskGP defaults
-- SAASBO (Eriksson & Jankowiak 2021); TuRBO (Eriksson et al. 2019)
+- Not run: SAASBO (Eriksson & Jankowiak 2021), TuRBO (Eriksson et al. 2019); cite only
+  (TuRBO also motivates the functional_turbo branch)
 - Basis: grid RBF atoms (same atoms as our fixed-basis cell), optionally B-splines
 
 ## C. Non-model-based black-box references

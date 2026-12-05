@@ -44,7 +44,7 @@ Vien = coefficient-only search with KMP sparsification (its own acquisition opti
 the one exception; keep everything else shared).
 
 DECISION: baselines on vector inputs run OFF-THE-SHELF BoTorch (SingleTaskGP defaults,
-LogEI/qLogEI, optimize_acqf; SAASBO and TuRBO as published). Our functional methods run in
+LogEI/qLogEI, optimize_acqf; no SAASBO or TuRBO). Our functional methods run in
 JAX on a loop that REPLICATES BoTorch's: standardized y, constant mean, Gaussian likelihood,
 MAP with BoTorch's default log-normal priors, LogEI, raw samples -> Boltzmann-selected
 restarts -> L-BFGS-B, same raw_samples / num_restarts / budget. Only the candidate set and
@@ -63,7 +63,7 @@ Q: does one untuned run of our method match or beat tuned competitors?
 - FBO baselines Vien, Shilton, Kundu: same treatment (oracle l and average l).
   Vellanki is 1-D only: drop or supplement only?
 - Fixed basis + BO: coefficients of a fixed grid of RBF atoms (or B-splines) with
-  dimension-scaled vanilla BO (Hvarfner et al. 2024); SAASBO or TuRBO if affordable.
+  dimension-scaled vanilla BO (Hvarfner et al. 2024).
 - Non-BO references: CMA-ES on the same parameters; random search from our prior.
 - Targets: 10 synthetic (5 ridge + 5 projection) + a gym subset (see open questions).
 - Report: median best value / regret vs evaluations with CIs; mean ranks table;
