@@ -30,6 +30,19 @@ The code, baselines and sweep that reproduce the paper live at tag [`neurips-202
 uv sync
 ```
 
+`uv sync` installs every dependency group. The groups, for a lighter environment:
+
+| Group | Contents | Install alone |
+|---|---|---|
+| `test` | pytest, plus `targets` and `baselines` (what the test suite imports) | `uv sync --no-default-groups --group test` |
+| `targets` | gymnasium control tasks (box2d, mujoco), video recording | `uv sync --no-default-groups --group targets` |
+| `baselines` | BoTorch (CPU torch), pycma | `uv sync --no-default-groups --group baselines` |
+| `analysis` | pandas, pyarrow, matplotlib, statsmodels, tqdm | `uv sync --no-default-groups --group analysis` |
+| `notebooks` | ipykernel, einops, joblib | `uv sync --no-default-groups --group notebooks` |
+| `experiments` | `targets` + `baselines` + `analysis`: what a sweep needs | `uv sync --no-default-groups --group experiments` |
+
+The core library (`src/bofus`) needs none of them.
+
 To use the `bofus` library in another project (core dependencies only; `targets` and scripts are not shipped):
 
 ```bash

@@ -20,21 +20,51 @@ build-backend = "hatchling.build"
 packages = ["src/bofus"]
 
 [dependency-groups]
-dev = [
+# pytest plus everything the full test suite imports
+test = [
     "pytest>=9.1.1",
+    { include-group = "targets" },
+    { include-group = "baselines" },
 ]
-experiments = [
-    "einops>=0.8.2",
+# benchmark targets: gymnasium control tasks and their videos
+targets = [
     "gymnasium[box2d,mujoco]>=1.2.3",
-    "ipykernel>=7.2.0",
-    "joblib>=1.5.3",
-    "matplotlib>=3.10.8",
     "moviepy>=2.2.1",
+]
+# third-party baselines (src/baselines); torch from the CPU index, BoTorch runs on CPU
+baselines = [
+    "botorch>=0.18.1",
+    "cma>=4.6.0",
+    "torch>=2.9",
+]
+# results tables, statistics and figures
+analysis = [
+    "matplotlib>=3.10.8",
     "pandas>=3.0.2",
     "pyarrow>=25.0.0",
     "statsmodels>=0.14.6",
     "tqdm>=4.67.3",
 ]
+# interactive work
+notebooks = [
+    "einops>=0.8.2",
+    "ipykernel>=7.2.0",
+    "joblib>=1.5.3",
+]
+# everything a sweep needs: targets, baselines and analysis
+experiments = [
+    { include-group = "targets" },
+    { include-group = "baselines" },
+    { include-group = "analysis" },
+]
 
 [tool.uv]
-default-groups = ["dev", "experiments"]
+default-groups = ["test", "experiments", "notebooks"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
