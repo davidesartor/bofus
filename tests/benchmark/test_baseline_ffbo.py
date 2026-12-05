@@ -4,21 +4,22 @@ import jax.random as jr
 import numpy as np
 import pytest
 
-from benchmark import BudgetExhausted, Oracle, get_method, make_problem
+from benchmark import X_RANGE, BudgetExhausted, Oracle
+from benchmark.methods import METHODS
+from benchmark.targets import TARGETS
 
 
 @pytest.mark.parametrize("target", ["gramacylee_ridge", "ackley_ridge"])
 def test_ffbo_spends_the_budget(target):
-    problem, fn = make_problem(target, budget=12, n_init=4)
-    oracle = Oracle(problem, fn)
+    oracle = Oracle(TARGETS[target](), budget=12, n_init=4)
     with pytest.raises(BudgetExhausted):
-        get_method("ffbo")(jr.key(0), oracle, problem, n_quad=256, n_restarts=1)
-    assert oracle.n == problem.budget
+        METHODS["ffbo"](jr.key(0), oracle, n_quad=256, n_restarts=1)
+    assert oracle.n == oracle.budget
     assert np.all(np.isfinite(oracle.ys))
     # the candidates evaluate under JAX to finite values of the right shape
     u = oracle.candidates[-1]
-    y = u(jnp.zeros(problem.d), x_range=problem.x_range, periodic=problem.periodic)
-    assert y.shape == (problem.k,) and jnp.all(jnp.isfinite(y))
+    y = u(jnp.zeros(oracle.d), x_range=X_RANGE, periodic=oracle.periodic)
+    assert y.shape == (oracle.k,) and jnp.all(jnp.isfinite(y))
 
 
 def test_frechet_gradient_matches_finite_differences():
@@ -28,7 +29,7 @@ def test_frechet_gradient_matches_finite_differences():
     key = jr.key(0)
     k, M, n, d = 2, 5, 6, 2
     atoms = rkhs.RBFMixture.sample(
-        key, (k, M, d), (1e-3, 2.0), (-3.0, 3.0), (-1.0, 1.0)
+        key, (k, M, d), (-1.0, 1.0), (1e-3, 2.0), (-3.0, 3.0)
     )
     xq = jr.uniform(jr.key(1), (128, d), minval=-1.0, maxval=1.0)
     R = ffgp.l2_root(atoms, xq, (-1.0, 1.0), None)

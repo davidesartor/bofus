@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Usage: [SLURM=1] CONFIGS="ours vien" TARGETS="ackley_ridge ..." [SEEDS=20] [BUDGET=256] [N_INIT=8] benchmark/sweep.sh
-# One job per (config, target, seed) through benchmark/run.py; complete runs are skipped,
-# so the sweep can be relaunched. Configs are named in benchmark/configs.py.
+# Usage: [SLURM=1] METHODS="ours vien" TARGETS="ackley_ridge ..." [SEEDS=20] [BUDGET=256] [N_INIT=8] benchmark/sweep.sh
+# One job per (method, target, seed) through benchmark/run.py; complete runs are skipped,
+# so the sweep can be relaunched. Methods are named in benchmark/methods/__init__.py.
 set -euo pipefail
 
 SEEDS=${SEEDS:-20}
@@ -9,7 +9,7 @@ BUDGET=${BUDGET:-256}
 N_INIT=${N_INIT:-8}
 JOBS=${JOBS:-10}
 RESULTS_DIR=${RESULTS_DIR:-results/jcgs2027}
-CONFIGS=${CONFIGS:?set CONFIGS, names from benchmark/configs.py}
+METHODS=${METHODS:?set METHODS, names from benchmark/methods/__init__.py}
 TARGETS=${TARGETS:-"gramacylee_ridge ackley_ridge hartmann_ridge rosenbrock_ridge michalewicz_ridge gramacylee_projection ackley_projection hartmann_projection rosenbrock_projection michalewicz_projection"}
 
 # one process per core, each pinned to a single thread
@@ -18,11 +18,11 @@ export XLA_PYTHON_CLIENT_PREALLOCATE=false OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 O
 export BUDGET N_INIT RESULTS_DIR
 
 job() {
-    local config=$1 target=$2 seed=$3
-    local log="$RESULTS_DIR/logs/${target}_${config}_${seed}.log"
-    ${RUNNER:-uv run python} -m benchmark.run --config "$config" --target "$target" --seed "$seed" \
+    local method=$1 target=$2 seed=$3
+    local log="$RESULTS_DIR/logs/${target}_${method}_${seed}.log"
+    ${RUNNER:-uv run python} -m benchmark.run --method "$method" --target "$target" --seed "$seed" \
         --budget "$BUDGET" --n_init "$N_INIT" --results_dir "$RESULTS_DIR" > "$log" 2>&1 \
-        && echo "done: $config $target $seed" || echo "FAILED: $config $target $seed"
+        && echo "done: $method $target $seed" || echo "FAILED: $method $target $seed"
 }
 export -f job
 
@@ -36,10 +36,10 @@ if [[ -n "${SLURM_ARRAY_TASK_ID:-}" ]]; then
 fi
 
 jobs_file="$RESULTS_DIR/jobs_$(date +%s).txt"
-for config in $CONFIGS; do
+for method in $METHODS; do
     for target in $TARGETS; do
         for seed in $(seq 0 $((SEEDS - 1))); do
-            echo "$config $target $seed"
+            echo "$method $target $seed"
         done
     done
 done > "$jobs_file"

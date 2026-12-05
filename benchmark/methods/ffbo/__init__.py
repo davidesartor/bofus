@@ -10,8 +10,8 @@ import jax.random as jr
 import numpy as np
 from jaxtyping import Key
 
-from bofus import utils
-from benchmark import Oracle, Problem, initial_design, register
+from bofus import rkhs, utils
+from benchmark import X_RANGE, Oracle
 
 from . import ffgp
 
@@ -54,11 +54,9 @@ def ucb_weight(t: int, n: int, delta: float) -> float:
     )
 
 
-@register("ffbo")
 def run(
     key: Key,
     oracle: Oracle,
-    problem: Problem,
     m: int = 8,
     n_quad: int = 1024,
     delta: float = 0.05,
@@ -73,10 +71,10 @@ def run(
     input functions, UCB, and functional gradient ascent started from the incumbent."""
     key_init, key_quad, key_fit = jr.split(key, 3)
     rng = np.random.default_rng(np.asarray(jr.key_data(key_fit)).ravel())
-    k, d, cap, n0 = problem.k, problem.d, problem.budget, problem.n_init
+    k, d, cap, n0 = oracle.k, oracle.d, oracle.budget, oracle.n_init
 
     # the initial design's atoms span the search space, one block of m atoms per design function
-    fs = initial_design(key_init, problem, m)  # (n0, k, m, d)
+    fs = rkhs.RBFMixture.sample(key_init, (n0, k, m, d), X_RANGE)  # draws from the prior
     M = n0 * m
     atoms = jax.tree.map(
         lambda z: jnp.swapaxes(z, 0, 1).reshape(k, M, *z.shape[3:]), fs
@@ -85,12 +83,10 @@ def run(
     for i in range(n0):
         theta_init[i, :, i * m : (i + 1) * m] = np.asarray(fs.a[i])
 
-    lo, hi = problem.x_range
+    lo, hi = X_RANGE
     xq = utils.rescale(utils.latin_hypercube_sample(key_quad, (n_quad, d)), lo, hi)
-    periodic = (
-        None if problem.periodic is None else tuple(bool(p) for p in problem.periodic)
-    )
-    R = ffgp.l2_root(atoms, xq, problem.x_range, periodic)
+    periodic = None if oracle.periodic is None else tuple(bool(p) for p in oracle.periodic)
+    R = ffgp.l2_root(atoms, xq, X_RANGE, periodic)
 
     # padded to the budget so every jitted function compiles once
     Thetas = np.zeros((cap, k, M + 1))

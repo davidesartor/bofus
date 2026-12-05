@@ -6,8 +6,10 @@ import jax.numpy as jnp
 import jax.random as jr
 from jaxtyping import Key
 
-from benchmark import Oracle, Problem, fixed_basis, register
-from benchmark.design import A_RANGE
+import bofus
+from benchmark import X_RANGE, Oracle
+
+A_RANGE = (-3.0, 3.0)  # coefficient box, as bofus.minimize's amplitudes
 
 # optimize_acqf settings of the BoTorch closed-loop tutorial (closed_loop_botorch_only)
 NUM_RESTARTS = 10
@@ -15,11 +17,8 @@ RAW_SAMPLES = 512
 OPTIONS = {"batch_limit": 5, "maxiter": 200}
 
 
-@register("botorch_fixed")
-def run(
-    key: Key, oracle: Oracle, problem: Problem, m: int = 16, num_threads: int | None = 1
-) -> None:
-    """SingleTaskGP + analytic LogEI (q=1) on the k*m coefficients of benchmark.fixed_basis.
+def run(key: Key, oracle: Oracle, m: int = 16, num_threads: int | None = 1) -> None:
+    """SingleTaskGP + analytic LogEI (q=1) on the k*m coefficients of bofus.fixed_basis.
 
     num_threads sets torch's intra-op threads (None keeps torch's default). It changes only
     speed: the GPs here are tiny, and with several runs per machine torch's default thread
@@ -38,8 +37,8 @@ def run(
 
     if num_threads is not None:
         torch.set_num_threads(num_threads)
-    basis = fixed_basis(jr.fold_in(key, 0), problem, m)
-    k = problem.k
+    basis = bofus.fixed_basis(jr.fold_in(key, 0), oracle.d, oracle.k, m, X_RANGE)
+    k = oracle.k
     dim = k * m
     seed = int(jr.randint(jr.fold_in(key, 1), (), 0, 2**31 - 1))
     torch.manual_seed(seed)
@@ -52,12 +51,12 @@ def run(
     def evaluate(x) -> None:
         x = x.detach().reshape(dim)
         a = jnp.asarray(x.cpu().numpy().reshape(k, m))
-        y = oracle(basis.mixture(a))  # raises BudgetExhausted, the harness catches it
+        y = oracle(basis._replace(a=a))  # raises BudgetExhausted, the harness catches it
         X.append(x)
         Y.append(-y)
 
     # initial design: scrambled Sobol over the coefficient box, counted in the budget
-    for x in draw_sobol_samples(bounds, n=problem.n_init, q=1, seed=seed).squeeze(1):
+    for x in draw_sobol_samples(bounds, n=oracle.n_init, q=1, seed=seed).squeeze(1):
         evaluate(x)
 
     while True:

@@ -4,9 +4,7 @@ from typing import Any
 import jax
 import numpy as np
 
-from benchmark.targets import TestFunction
-
-from .problem import Problem
+X_RANGE = (-1.0, 1.0)  # every target acts on [-1, 1]^d
 
 
 class BudgetExhausted(Exception):
@@ -14,11 +12,19 @@ class BudgetExhausted(Exception):
 
 
 class Oracle:
-    """Evaluate candidate functions on a target, recording values, times and candidates."""
+    """Evaluate candidate functions on a target, recording values, times and candidates.
 
-    def __init__(self, problem: Problem, target: TestFunction):
-        self.problem = problem
-        self.target = target
+    What a method may know about the target: d, k, periodic (dimensions that wrap with
+    period X_RANGE[1] - X_RANGE[0], or None), budget and n_init. Not the optimum.
+    """
+
+    def __init__(self, target, budget: int, n_init: int):
+        self._target = target
+        self.d: int = target.d  # input dimension of the candidate functions
+        self.k: int = target.k  # output dimension of the candidate functions
+        self.periodic: tuple[bool, ...] | None = getattr(target, "periodic", None)
+        self.budget = budget  # total evaluations, initial design included
+        self.n_init = n_init  # size of the initial design
         self.ys: list[float] = []
         self.eval_times: list[float] = []  # seconds spent inside the target
         self.wall_times: list[float] = []  # seconds since the oracle was created
@@ -31,7 +37,7 @@ class Oracle:
 
     @property
     def remaining(self) -> int:
-        return self.problem.budget - self.n
+        return self.budget - self.n
 
     @property
     def best(self) -> float:
@@ -41,7 +47,7 @@ class Oracle:
         if self.remaining <= 0:
             raise BudgetExhausted
         tic = time.perf_counter()
-        y = float(self.target(u, x_range=self.problem.x_range, periodic=self.problem.periodic))
+        y = float(self._target(u, x_range=X_RANGE, periodic=self.periodic))
         toc = time.perf_counter()
         self.ys.append(y)
         self.eval_times.append(toc - tic)

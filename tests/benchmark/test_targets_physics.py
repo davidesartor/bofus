@@ -6,7 +6,7 @@ import pytest
 from test_acquisition import BOX
 from test_targets import random_functions
 
-from benchmark import make_problem
+from benchmark.targets import TARGETS as REGISTERED
 from benchmark.targets.physics import Brachistochrone, Newton2D, NewtonRadial
 from benchmark.targets.physics.newton import newton_radial_profile, newton_radial_solution
 
@@ -102,6 +102,6 @@ def test_newton_2d_newtons_body_and_references():
 
 @pytest.mark.parametrize("name, d", [("brachistochrone", 1), ("newton_radial", 1), ("newton_2d", 2)])
 def test_registered(name, d):
-    problem, target = make_problem(name, budget=4, n_init=2)
-    assert (problem.d, problem.k, problem.x_range) == (d, 1, (-1.0, 1.0))
-    assert problem.periodic == (False,) * d
+    target = REGISTERED[name]()
+    assert (target.d, target.k) == (d, 1)
+    assert target.periodic == (False,) * d

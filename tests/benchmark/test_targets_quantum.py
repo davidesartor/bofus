@@ -7,7 +7,7 @@ from scipy.special import mathieu_a
 from test_acquisition import BOX
 from test_targets import random_functions
 
-from benchmark import make_problem
+from benchmark.targets import TARGETS
 from benchmark.targets.physics import (
     CoupledOscillator,
     DoubleWell,
@@ -136,6 +136,5 @@ def test_grape_reaches_zero_on_the_transmon():
     ],
 )
 def test_registered(name):
-    problem, t = make_problem(name, budget=4, n_init=2)
-    assert (problem.d, problem.k, problem.optimum) == (t.d, t.k, t.optimum)
-    assert problem.periodic == ((True,) if name == "quantum_mathieu_ring" else None)
+    t = TARGETS[name]()
+    assert getattr(t, "periodic", None) == ((True,) if name == "quantum_mathieu_ring" else None)

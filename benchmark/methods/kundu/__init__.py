@@ -14,7 +14,7 @@ import jax.random as jr
 import numpy as np
 from jaxtyping import Key
 
-from benchmark import Oracle, Problem, register
+from benchmark import Oracle
 
 from .subspace import (
     active_subspace,
@@ -28,11 +28,9 @@ from .subspace import (
 )
 
 
-@register("kundu_rand")
 def run_rand(
     key: Key,
     oracle: Oracle,
-    problem: Problem,
     R: int = 4,
     m: int = 8,
     n_pool: int = 10_000,
@@ -49,19 +47,17 @@ def run_rand(
     seed = numpy_seed(key_np)
     rng = np.random.default_rng(seed)
 
-    pool = sample_rho(key_pool, problem, n_pool, m)
-    inds_start = rng.choice(n_pool, problem.n_init, replace=False)
+    pool = sample_rho(key_pool, oracle, n_pool, m)
+    inds_start = rng.choice(n_pool, oracle.n_init, replace=False)
     u_inds = rng.choice(n_pool, R, replace=False)  # independent of inds_start, as in bo.py
     Q = take(pool, u_inds)
-    coords = coordinates(Q, pool, problem)
+    coords = coordinates(Q, pool, oracle)
     ax_loop(oracle, Q, coords[inds_start], radius(coords, rad_scale), seed)
 
 
-@register("kundu_asm")
 def run_asm(
     key: Key,
     oracle: Oracle,
-    problem: Problem,
     R: int | str = 4,
     m: int = 8,
     n_grad: int | None = None,
@@ -74,7 +70,7 @@ def run_asm(
 
     R: subspace dimension, or "gap" for the largest gap in the log spectrum (Constantine 2015).
     m: atoms per draw from rho.
-    n_grad: B, the number of gradients, default problem.n_init. Each costs 1 + k m_grad evaluations.
+    n_grad: B, the number of gradients, default oracle.n_init. Each costs 1 + k m_grad evaluations.
     m_grad: size of the fixed RBF basis (per output) the finite differences probe.
     step: forward-difference step on the amplitude of a basis atom.
     n_pool, rad_scale: as in kundu_rand.
@@ -82,24 +78,24 @@ def run_asm(
     key_pool, key_basis, key_np = jr.split(key, 3)
     seed = numpy_seed(key_np)
     rng = np.random.default_rng(seed)
-    n_grad = problem.n_init if n_grad is None else n_grad
+    n_grad = oracle.n_init if n_grad is None else n_grad
     if isinstance(R, int) and R > n_grad:
         raise ValueError(f"R={R} exceeds the rank of C_B, at most n_grad={n_grad}")
 
-    cost = n_grad * (1 + problem.k * m_grad) + problem.n_init
-    if cost >= problem.budget:
+    cost = n_grad * (1 + oracle.k * m_grad) + oracle.n_init
+    if cost >= oracle.budget:
         warnings.warn(
             f"kundu_asm: the gradient phase and initial design need {cost} evaluations, "
-            f"the budget is {problem.budget}: no BO step will run"
+            f"the budget is {oracle.budget}: no BO step will run"
         )
 
     # gradients at the first n_grad pool functions (iid draws), the initial design among them
-    pool = sample_rho(key_pool, problem, n_pool, m)
+    pool = sample_rho(key_pool, oracle, n_pool, m)
     base = take(pool, jnp.arange(n_grad))
-    inds_start = rng.choice(max(n_grad, problem.n_init), problem.n_init, replace=False)
-    phi, C = fd_gradients(oracle, problem, base, m_grad, step, key_basis)
+    inds_start = rng.choice(max(n_grad, oracle.n_init), oracle.n_init, replace=False)
+    phi, C = fd_gradients(oracle, base, m_grad, step, key_basis)
 
-    eig, lam = active_subspace(phi, C, problem)
+    eig, lam = active_subspace(phi, C, oracle)
     n_pos = eig.a.shape[0]
     if n_pos == 0:
         raise RuntimeError("kundu_asm: every estimated gradient vanishes, no subspace to search")
@@ -112,5 +108,5 @@ def run_asm(
     R = min(int(R), n_pos)  # fewer positive eigenvalues than R: search all of them
 
     Q = take(eig, jnp.arange(R))
-    coords = coordinates(Q, pool, problem)  # = <q_i, m> since the q_i are orthonormal
+    coords = coordinates(Q, pool, oracle)  # = <q_i, m> since the q_i are orthonormal
     ax_loop(oracle, Q, coords[inds_start], radius(coords, rad_scale), seed)

@@ -87,4 +87,4 @@ BOX = (-1.0, 1.0)
 
 def sample_functions(key, shape, l_range=L_RANGE):
     """Mixtures from the prior."""
-    return RBFMixture.sample(key, shape, l_range, A_RANGE, BOX)
+    return RBFMixture.sample(key, shape, BOX, l_range, A_RANGE)

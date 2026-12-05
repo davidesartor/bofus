@@ -6,7 +6,7 @@ import pytest
 from test_acquisition import BOX
 from test_targets import random_functions
 
-from benchmark import make_problem
+from benchmark.targets import TARGETS
 from benchmark.targets.physics import Column, Goddard, OrbitTransfer
 from benchmark.targets.physics import column, goddard, orbit
 from benchmark.targets.physics._mechanics_utils import interpolant
@@ -21,15 +21,14 @@ def draws(t, n=6, seed=0):
 
 @pytest.fixture(scope="module")
 def targets():
-    return {name: make_problem(name, budget=4, n_init=2) for name in NAMES}
+    return {name: TARGETS[name]() for name in NAMES}
 
 
 @pytest.mark.parametrize("name", NAMES)
 @pytest.mark.parametrize("seed", [0, 1, 2])
 def test_random_draws_are_finite_deterministic_and_not_better(targets, name, seed):
-    problem, t = targets[name]
-    assert (problem.d, problem.k) == (t.d, t.k) and t.d == 1
-    assert problem.optimum == t.optimum
+    t = targets[name]
+    assert t.d == 1
     ys = jnp.array([t(f, x_range=BOX) for f in draws(t, seed=seed)])
     assert bool(jnp.isfinite(ys).all())
     f = draws(t, n=1, seed=seed)[0]
@@ -40,7 +39,7 @@ def test_random_draws_are_finite_deterministic_and_not_better(targets, name, see
 
 @pytest.mark.parametrize("name", NAMES)
 def test_extreme_candidates_stay_finite(targets, name):
-    _, t = targets[name]
+    t = targets[name]
     f = draws(t, n=1)[0]
     for c in [0.0, 1e3, -1e3, 1e30]:  # same pytree structure, compiled once
         assert bool(jnp.isfinite(t(f._replace(a=c * f.a), x_range=BOX)))

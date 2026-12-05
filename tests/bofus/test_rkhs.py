@@ -206,7 +206,7 @@ def test_sample_has_unit_box_variance(d, m, periodic, x_range):
 
     # clipped to the ranges
     l_range = (jnp.array(0.01), jnp.array(1.0))
-    f = rkhs.RBFMixture.sample(key, (n, m, d), l_range, a_range, x_range)
+    f = rkhs.RBFMixture.sample(key, (n, m, d), x_range, l_range, a_range)
     assert f.l.shape == f.x.shape == (n, m, d) and f.a.shape == (n, m)
     assert bool((f.l >= l_range[0]).all() & (f.l <= l_range[1]).all())
     assert bool(((f.x >= lo) & (f.x <= hi)).all() & (jnp.abs(f.a) <= a_range[1]).all())
@@ -214,7 +214,7 @@ def test_sample_has_unit_box_variance(d, m, periodic, x_range):
     # unclipped l and a: box mean of E f(x)^2 is 1 whatever m and d, up to Monte Carlo error
     unbounded = (jnp.array(-1e12), jnp.array(1e12))
     f = rkhs.RBFMixture.sample(
-        key, (n, m, d), (jnp.array(1e-12), jnp.array(1e12)), unbounded, x_range
+        key, (n, m, d), x_range, (jnp.array(1e-12), jnp.array(1e12)), unbounded
     )
     pts = jr.uniform(jr.key(99), (n, d), minval=lo, maxval=hi)
     vals = jax.vmap(lambda fi, xi: fi(xi, x_range, periodic))(f, pts)
@@ -228,8 +228,8 @@ def test_sample_single_atom_is_not_flat():
     f = rkhs.RBFMixture.sample(
         jr.key(0),
         (4000, 1, 1),
+        BOX,
         (jnp.array(1e-12), jnp.array(1e12)),
         (jnp.array(-3.0), jnp.array(3.0)),
-        BOX,
     )
     assert float(jnp.median(jnp.sqrt(f.l))) < 1.0

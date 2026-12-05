@@ -3,7 +3,9 @@ import jax.random as jr
 import numpy as np
 import pytest
 
-from benchmark import BudgetExhausted, Oracle, get_method, make_problem
+from benchmark import BudgetExhausted, Oracle
+from benchmark.methods import METHODS
+from benchmark.targets import TARGETS
 
 # a short search keeps the test fast, the defaults are exercised by benchmark/run.py
 FAST = dict(steps=20, restarts=4, gp_restarts=2)
@@ -14,15 +16,14 @@ FAST = dict(steps=20, restarts=4, gp_restarts=2)
     [("gramacylee_ridge", "ei"), ("ackley_ridge", "ei"), ("gramacylee_ridge", "ucb")],
 )
 def test_vien_spends_the_budget(target, acquisition):
-    problem, fn = make_problem(target, budget=12, n_init=4)
-    oracle = Oracle(problem, fn)
+    oracle = Oracle(TARGETS[target](), budget=12, n_init=4)
     with pytest.raises(BudgetExhausted):
-        get_method("vien")(jr.key(0), oracle, problem, acquisition=acquisition, **FAST)
-    assert oracle.n == problem.budget
+        METHODS["vien"](jr.key(0), oracle, acquisition=acquisition, **FAST)
+    assert oracle.n == oracle.budget
     assert np.all(np.isfinite(oracle.ys))
     # candidates are m-atom expansions in the RKHS of one fixed bandwidth
     u = oracle.candidates[-1]
-    assert u.x.shape == u.l.shape == (problem.k, 8, problem.d)
+    assert u.x.shape == u.l.shape == (oracle.k, 8, oracle.d)
     assert np.allclose(u.l, u.l.ravel()[0])
 
 

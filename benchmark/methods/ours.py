@@ -1,17 +1,15 @@
-"""Our method and the 2x2 cells in the evaluation harness: bofus.minimize."""
+"""Our method and the 2x2 cells: bofus.minimize on the oracle."""
 
 import jax.random as jr
 from jaxtyping import Key
 
 import bofus
-from benchmark import Oracle, Problem, register
+from benchmark import X_RANGE, Oracle
 
 
-@register("ours")
-def ours(
+def run(
     key: Key,
     oracle: Oracle,
-    problem: Problem,
     representation: str = "free",
     geometry: str = "rkhs",
     m: int | None = None,
@@ -21,16 +19,16 @@ def ours(
     geometry, fixed_l gives the NeurIPS method."""
     bofus.minimize(
         lambda u, **kw: oracle(u),
-        problem.d,
-        problem.k,
-        problem.budget,
-        n_init=problem.n_init,
+        oracle.d,
+        oracle.k,
+        oracle.budget,
+        n_init=oracle.n_init,
         m=m,
-        x_range=problem.x_range,
-        periodic=problem.periodic,
+        x_range=X_RANGE,
+        periodic=oracle.periodic,
         representation=representation,
         geometry=geometry,
         fixed_l=fixed_l,
-        include_zero=hasattr(oracle.target, "env_id"),  # control: start from the idle action
+        include_zero=hasattr(oracle._target, "env_id"),  # control: start from the idle action
         seed=int(jr.randint(key, (), 0, 2**31 - 1)),
     )

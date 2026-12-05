@@ -17,6 +17,18 @@ LRange = tuple[float | Float[Array, "d"], float | Float[Array, "d"]]
 ARange = tuple[float | Float[Array, ""], float | Float[Array, ""]]
 
 
+def default_l_range(
+    d: int, x_range: XRange, l_range: LRange | tuple[None, None] = (None, None)
+) -> LRange:
+    """Squared lengthscale bounds, None defaulting to 1e-3 w^2 and d w^2 for the largest box
+    half-width w (the coverage lengthscale of the prior grows linearly with d)."""
+    lo, hi = x_range
+    w2 = float(np.max((np.asarray(hi) - np.asarray(lo)) / 2) ** 2)
+    l_min = 1e-3 * w2 if l_range[0] is None else l_range[0]
+    l_max = d * w2 if l_range[1] is None else l_range[1]
+    return l_min, l_max
+
+
 class RBFMixture(NamedTuple):
     """RBF mixture f = sum_i a_i prod_j phi(x_j - x_ij; l_ij)."""
 
@@ -45,18 +57,20 @@ class RBFMixture(NamedTuple):
         cls,
         key: Key,
         shape: tuple[int, ...],
-        l_range: LRange,
-        a_range: ARange,
-        x_range: XRange,
+        x_range: XRange = (-1.0, 1.0),
+        l_range: LRange | tuple[None, None] = (None, None),
+        a_range: ARange = (-3.0, 3.0),
         sigma0: float = 1.0,
         coverage: float = 1.0,
     ) -> Self:
-        """Draw iid mixtures of shape (*b, m, d) from the prior, then clip l and a to their ranges.
+        """Draw iid mixtures of shape (*b, m, d) from the prior, then clip l and a to their ranges
+        (l_range entries None default as in default_l_range).
         log l_j / w_j^2 ~ N(median, sigma0^2 / d) for half-widths w, the median solved so the atoms fill
         coverage of the box (m + 1) E[phi^2] = coverage. Amplitudes make the box mean of Var f(x) 1
         before clipping. Periodic dims use the line energy.
         """
         *b, m, d = shape
+        l_range = default_l_range(d, x_range, l_range)
         lo, hi = x_range
         half_width = (jnp.asarray(hi) - lo) / 2
         key_l, key_x, key_a = jr.split(key, 3)

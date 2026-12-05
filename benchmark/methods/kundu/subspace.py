@@ -21,9 +21,9 @@ import jax.random as jr
 import numpy as np
 from jaxtyping import Array, Float, Key
 
+import bofus
 from bofus import rkhs
-from benchmark import Oracle, Problem, fixed_basis
-from benchmark.design import A_RANGE, l_range
+from benchmark import X_RANGE, Oracle
 
 
 # ---------------------------------------------------------------------------------------------
@@ -31,10 +31,9 @@ from benchmark.design import A_RANGE, l_range
 # ---------------------------------------------------------------------------------------------
 
 
-def sample_rho(key: Key, problem: Problem, n: int, m: int) -> rkhs.RBFMixture:
-    """n iid draws from rho, the harness' function-space prior, shape (n, k, m, d)."""
-    shape = (n, problem.k, m, problem.d)
-    return rkhs.RBFMixture.sample(key, shape, l_range(problem), A_RANGE, problem.x_range)
+def sample_rho(key: Key, oracle: Oracle, n: int, m: int) -> rkhs.RBFMixture:
+    """n iid draws from rho, the function-space prior, shape (n, k, m, d)."""
+    return rkhs.RBFMixture.sample(key, (n, oracle.k, m, oracle.d), X_RANGE)
 
 
 def take(f: rkhs.RBFMixture, idx) -> rkhs.RBFMixture:
@@ -42,22 +41,22 @@ def take(f: rkhs.RBFMixture, idx) -> rkhs.RBFMixture:
 
 
 def gram(
-    f1: rkhs.RBFMixture, f2: rkhs.RBFMixture, problem: Problem, batch_size: int = 32
+    f1: rkhs.RBFMixture, f2: rkhs.RBFMixture, oracle: Oracle, batch_size: int = 32
 ) -> Float[Array, "n1 n2"]:
     """L2(box)^k inner products <f1_i, f2_j> for f1 (n1, k, m1, d) and f2 (n2, k, m2, d)."""
 
     def one(a: rkhs.RBFMixture, b: rkhs.RBFMixture):
         # a (k, m1, d), b (k, m2, d): sum of the k component inner products
-        return jnp.sum(rkhs.inner(a, b, None, problem.x_range, problem.periodic))
+        return jnp.sum(rkhs.inner(a, b, None, X_RANGE, oracle.periodic))
 
     row = jax.vmap(one, in_axes=(None, 0))  # one f1_i against every f2_j
     return jax.lax.map(lambda a: row(a, f2), f1, batch_size=batch_size)
 
 
-def coordinates(Q: rkhs.RBFMixture, M: rkhs.RBFMixture, problem: Problem) -> np.ndarray:
+def coordinates(Q: rkhs.RBFMixture, M: rkhs.RBFMixture, oracle: Oracle) -> np.ndarray:
     """Coefficients of the L2 projections of M onto span(Q): (Q*Q)^-1 Q*M, shape (n_M, K)."""
-    QQ = np.asarray(gram(Q, Q, problem))
-    QM = np.asarray(gram(Q, M, problem))
+    QQ = np.asarray(gram(Q, Q, oracle))
+    QM = np.asarray(gram(Q, M, oracle))
     return np.linalg.lstsq(QQ, QM, rcond=None)[0].T
 
 
@@ -75,7 +74,6 @@ def combine(Q: rkhs.RBFMixture, c: Float[Array, "K"]) -> rkhs.RBFMixture:
 
 def fd_gradients(
     oracle: Oracle,
-    problem: Problem,
     base: rkhs.RBFMixture,
     m_grad: int,
     step: float,
@@ -89,9 +87,8 @@ def fd_gradients(
     gradient onto span(Phi): g_b = sum_j C_bj phi_j with (Phi* Phi) C_b = D_b.
     Returns the basis (k, m_grad, d) as a mixture with zero amplitudes and C of shape (B, k, m_grad).
     """
-    k = problem.k
-    basis = fixed_basis(key, problem, m_grad)
-    phi = basis.mixture(jnp.zeros((k, m_grad)))
+    k = oracle.k
+    phi = bofus.fixed_basis(key, oracle.d, k, m_grad, X_RANGE)  # zero amplitudes
     B, _, m = base.a.shape
 
     # base atoms and basis atoms in one mixture, so all probes share a shape (one compile)
@@ -114,13 +111,13 @@ def fd_gradients(
         atoms = rkhs.RBFMixture(
             phi.l[i, :, None, None, :], phi.x[i, :, None, None, :], jnp.ones((m_grad, 1, 1))
         )
-        Ki = np.asarray(gram(atoms, atoms, problem))
+        Ki = np.asarray(gram(atoms, atoms, oracle))
         C[:, i, :] = np.linalg.lstsq(Ki, D[:, i, :].T, rcond=1e-10)[0].T
     return phi, C
 
 
 def active_subspace(
-    phi: rkhs.RBFMixture, C: np.ndarray, problem: Problem, rel_tol: float = 1e-10
+    phi: rkhs.RBFMixture, C: np.ndarray, oracle: Oracle, rel_tol: float = 1e-10
 ) -> tuple[rkhs.RBFMixture, np.ndarray]:
     """Eigenfunctions of C_B = (1/B) sum_b g_b (x) g_b by the Gram trick (Lemma 1):
     Gamma = G*G, Gamma v_i = sigma_i v_i, w_i = G v_i / sqrt(sigma_i), in decreasing order.
@@ -129,19 +126,19 @@ def active_subspace(
     """
     B, k, m = C.shape
     grads = rkhs.RBFMixture(
-        jnp.broadcast_to(phi.l, (B, k, m, problem.d)),
-        jnp.broadcast_to(phi.x, (B, k, m, problem.d)),
+        jnp.broadcast_to(phi.l, (B, k, m, oracle.d)),
+        jnp.broadcast_to(phi.x, (B, k, m, oracle.d)),
         jnp.asarray(C),
     )
-    Gamma = np.asarray(gram(grads, grads, problem))
+    Gamma = np.asarray(gram(grads, grads, oracle))
     Gamma = 0.5 * (Gamma + Gamma.T)
     sigma, V = np.linalg.eigh(Gamma)
     sigma, V = sigma[::-1], V[:, ::-1]  # decreasing
     pos = sigma > rel_tol * max(sigma[0], 0.0) if sigma[0] > 0 else np.zeros_like(sigma, bool)
     W = (V[:, pos] / np.sqrt(sigma[pos])).T @ C.reshape(B, -1)  # (n_pos, k m)
     eig = rkhs.RBFMixture(
-        jnp.broadcast_to(phi.l, (W.shape[0], k, m, problem.d)),
-        jnp.broadcast_to(phi.x, (W.shape[0], k, m, problem.d)),
+        jnp.broadcast_to(phi.l, (W.shape[0], k, m, oracle.d)),
+        jnp.broadcast_to(phi.x, (W.shape[0], k, m, oracle.d)),
         jnp.asarray(W.reshape(-1, k, m)),
     )
     return eig, np.maximum(sigma, 0.0) / B

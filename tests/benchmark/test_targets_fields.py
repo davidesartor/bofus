@@ -8,7 +8,7 @@ import pytest
 from test_acquisition import BOX
 from test_targets import random_functions
 
-from benchmark import make_problem
+from benchmark.targets import TARGETS
 from benchmark.targets.physics import PhaseGrating, PoissonControl, Topology
 from benchmark.targets.physics.grating import GORI_A, GORI_EFFICIENCY, SPOTS_3X3_EFFICIENCY, gori_phase
 from benchmark.targets.physics.topology import TOP88_COMPLIANCE, MBBProblem, element_stiffness, top88
@@ -18,48 +18,47 @@ NAMES = ["grating_triplicator", "grating_spots3x3", "poisson_control", "topology
 
 @pytest.fixture(scope="module", params=NAMES)
 def named(request):
-    problem, target = make_problem(request.param, budget=4, n_init=2)
-    return problem, target
+    return TARGETS[request.param]()
 
 
-def draws(problem, n=4, seeds=(0, 1, 2)):
+def draws(target, n=4, seeds=(0, 1, 2)):
     for seed in seeds:
-        fs = random_functions(n, problem.d, seed=seed)
+        fs = random_functions(n, target.d, seed=seed)
         for i in range(n):
             yield jax.tree.map(lambda z: z[i], fs)
 
 
-def kwargs(problem):
-    return dict(x_range=BOX, periodic=problem.periodic)
+def kwargs(target):
+    return dict(x_range=BOX, periodic=getattr(target, "periodic", None))
 
 
 def test_random_draws_are_finite_deterministic_and_not_better_than_the_optimum(named):
-    problem, target = named
+    target = named
     ys = []
-    for f in draws(problem):
-        y = float(target(f, **kwargs(problem)))
+    for f in draws(target):
+        y = float(target(f, **kwargs(target)))
         assert np.isfinite(y)
         ys.append(y)
-    assert float(target(f, **kwargs(problem))) == ys[-1]
-    best = problem.optimum if problem.optimum is not None else target.reference
+    assert float(target(f, **kwargs(target))) == ys[-1]
+    best = target.optimum if target.optimum is not None else target.reference
     assert min(ys) > best
     # random candidates leave O(1)-O(10) regret
     assert 0.1 < np.median(np.array(ys) - best) < 30
 
 
 def test_targets_are_finite_on_extreme_candidates(named):
-    problem, target = named
+    target = named
     for c in [0.0, 1e8, -1e8, np.nan]:
-        y = target(lambda x, **_: jnp.full(1, c), **kwargs(problem))
+        y = target(lambda x, **_: jnp.full(1, c), **kwargs(target))
         assert np.isfinite(float(y))
 
 
 def test_evaluation_is_fast(named):
-    problem, target = named
-    f = next(draws(problem, n=1, seeds=(3,)))
-    target(f, **kwargs(problem))
+    target = named
+    f = next(draws(target, n=1, seeds=(3,)))
+    target(f, **kwargs(target))
     t0 = time.perf_counter()
-    jax.block_until_ready(target(f, **kwargs(problem)))
+    jax.block_until_ready(target(f, **kwargs(target)))
     assert time.perf_counter() - t0 < 1.0
 
 
@@ -147,7 +146,7 @@ def test_top88_reproduces_the_stored_reference():
 def test_topology_volume_is_exact_and_the_top88_design_reaches_the_reference():
     t = Topology()
     p = t.problem
-    f = next(draws(make_problem("topology_mbb", 4, 2)[0], n=1))
+    f = next(draws(t, n=1))
     assert float(jnp.mean(t.densities(f, x_range=BOX))) == pytest.approx(0.5, abs=1e-10)
 
     # top88's design as a candidate: u = logit(x) / beta looked up at the element centres

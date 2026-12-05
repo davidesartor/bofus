@@ -1,4 +1,4 @@
-"""Collect evaluate.py results into one long table of best-so-far traces.
+"""Collect benchmark/run.py results into one long table of best-so-far traces.
 
     uv run python -m benchmark.summarize --results_dir results/jcgs2027
 
@@ -10,7 +10,6 @@ area under the normalized best-so-far curve (auc, lower is better), total wall t
 
 import argparse
 import glob
-import json
 import os
 
 import numpy as np
@@ -47,7 +46,6 @@ def load_run(path: str) -> tuple[pd.DataFrame, dict]:
         final_best=best[-1] if len(y) else np.nan,
         final_regret=best[-1] - optimum if len(y) else np.nan,
         wall_time=float(r["wall_time"][-1]) if len(y) else np.nan,
-        hparams=json.loads(str(r["hparams"])),
     )
     return trace, run
 
@@ -62,7 +60,6 @@ def main():
     traces = pd.concat(traces, ignore_index=True) if traces else pd.DataFrame()
     runs = pd.DataFrame(list(runs))
     if len(runs):
-        runs["hparams"] = runs["hparams"].map(json.dumps)
         # auc of the best-so-far curve, min-max normalized per target across all runs
         lo = traces.groupby("target")["best"].transform("min")
         hi = traces.groupby("target")["y"].transform(lambda y: np.nanmax(np.where(np.isfinite(y), y, np.nan)))

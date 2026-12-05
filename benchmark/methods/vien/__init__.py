@@ -22,9 +22,10 @@ from jax.scipy.linalg import cho_solve, cholesky
 from jaxtyping import Array, Float, Key
 from vlse import optim
 
+import bofus
 from bofus import acquisition as acq
 from bofus import rkhs, utils
-from benchmark import Oracle, Problem, fixed_basis, initial_design, register
+from benchmark import X_RANGE, Oracle
 
 JITTER = 1e-10
 
@@ -217,11 +218,9 @@ def _bucket(n: int) -> int:
     return max(16, 1 << (n - 1).bit_length())
 
 
-@register("vien")
 def run(
     key: Key,
     oracle: Oracle,
-    problem: Problem,
     m: int = 8,
     acquisition: str = "ei",
     n_atoms: int = 32,
@@ -234,11 +233,11 @@ def run(
     gp_restarts: int = 4,
 ) -> None:
     """BFO: GP over H_k, acquisition maximized by functional gradient ascent, KMP to m centres."""
-    k, d = problem.k, problem.d
+    k, d = oracle.k, oracle.d
     key_l, key_init, key = jr.split(key, 3)
 
     # RKHS bandwidth l1: the coverage lengthscale of our prior for m atoms (shared basis rule)
-    l1 = jnp.asarray(fixed_basis(key_l, problem, m).l[0, 0])
+    l1 = jnp.asarray(bofus.fixed_basis(key_l, d, k, m, X_RANGE).l[0, 0])
 
     Xs, As, ys = [], [], []
 
@@ -250,8 +249,8 @@ def run(
         ys.append(y)
 
     # initial design: our prior's centres and amplitudes, re-expressed in H_k (bandwidth l1)
-    design = initial_design(key_init, problem, m)
-    for i in range(problem.n_init):
+    design = rkhs.RBFMixture.sample(key_init, (oracle.n_init, k, m, d), X_RANGE)
+    for i in range(oracle.n_init):
         evaluate(design.x[i], design.a[i])
 
     while True:
@@ -275,7 +274,7 @@ def run(
             jnp.asarray(A.transpose(1, 0, 2)),
             jnp.asarray(y),
             l1,
-            problem.x_range,
+            X_RANGE,
             jnp.asarray(beta),
             step_size,
             lam,

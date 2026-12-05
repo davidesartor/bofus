@@ -3,46 +3,41 @@ import jax.numpy as jnp
 import jax.random as jr
 import pytest
 
-from benchmark import (
-    BudgetExhausted,
-    Oracle,
-    fixed_basis,
-    get_method,
-    initial_design,
-    make_problem,
-)
+from benchmark import X_RANGE, BudgetExhausted, Oracle
+from benchmark.methods import METHODS
+from benchmark.targets import TARGETS
+from bofus import rkhs
 
 
 @pytest.fixture
-def ridge():
-    return make_problem("gramacylee_ridge", budget=5, n_init=3)
+def oracle():
+    return Oracle(TARGETS["gramacylee_ridge"](), budget=5, n_init=3)
 
 
-def test_oracle_enforces_budget_and_records(ridge):
-    problem, target = ridge
-    oracle = Oracle(problem, target)
-    fs = initial_design(jr.key(0), problem, m=4)
+def test_oracle_describes_the_target_and_hides_the_optimum(oracle):
+    assert (oracle.d, oracle.k, oracle.periodic, oracle.budget, oracle.n_init) == (1, 1, None, 5, 3)
+    assert not hasattr(oracle, "optimum")
+
+
+def test_oracle_enforces_budget_and_records(oracle):
+    fs = rkhs.RBFMixture.sample(jr.key(0), (oracle.n_init, oracle.k, 4, oracle.d), X_RANGE)
     with pytest.raises(BudgetExhausted):
         for i in range(10):
-            oracle(jax.tree.map(lambda z: z[i % problem.n_init], fs))
-    assert oracle.n == problem.budget == len(oracle.eval_times) == len(oracle.candidates)
+            oracle(jax.tree.map(lambda z: z[i % oracle.n_init], fs))
+    assert oracle.n == oracle.budget == len(oracle.eval_times) == len(oracle.candidates)
+    assert oracle.remaining == 0
     assert oracle.best == min(oracle.ys)
 
 
-def test_fixed_basis_shapes_and_shared_lengthscale(ridge):
-    problem, target = ridge
-    basis = fixed_basis(jr.key(0), problem, m=6)
-    assert basis.x.shape == basis.l.shape == (problem.k, 6, problem.d)
-    assert jnp.allclose(basis.l, basis.l.ravel()[0])
-    lo, hi = problem.x_range
-    assert jnp.all((basis.x >= lo) & (basis.x <= hi))
-    y = Oracle(problem, target)(basis.mixture(jnp.zeros((problem.k, 6))))
-    assert jnp.isfinite(y)
-
-
-def test_random_prior_spends_the_budget(ridge):
-    problem, target = ridge
-    oracle = Oracle(problem, target)
+def test_random_prior_spends_the_budget(oracle):
     with pytest.raises(BudgetExhausted):
-        get_method("random_prior")(jr.key(0), oracle, problem)
-    assert oracle.n == problem.budget
+        METHODS["random_prior"](jr.key(0), oracle)
+    assert oracle.n == oracle.budget
+    assert bool(jnp.all(jnp.isfinite(jnp.asarray(oracle.ys))))
+
+
+def test_ours_and_the_cells_spend_the_budget():
+    for name in ("ours", "fixed_ard"):
+        oracle = Oracle(TARGETS["gramacylee_ridge"](), budget=5, n_init=4)
+        METHODS[name](jr.key(0), oracle, m=2)  # bofus.minimize stops at the budget itself
+        assert oracle.n == oracle.budget

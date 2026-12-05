@@ -23,7 +23,7 @@ from jaxtyping import Array, Float, Key, Scalar
 from vlse import optim
 
 from bofus import rkhs, utils
-from benchmark import Oracle, Problem, register
+from benchmark import X_RANGE, Oracle
 
 
 def rbf(l: Float[Array, "... d"], x1: Float[Array, "... d"], x2: Float[Array, "... d"]) -> Float[Array, "..."]:
@@ -62,11 +62,11 @@ def reml_loglikelihood(K: Float[Array, "n n"], y: Float[Array, "n"]) -> Scalar:
     return -0.5 * (dof * jnp.log(nu) + logdetK)
 
 
-def point_set(key: Key, problem: Problem, n_points: int, lengthscale: float) -> Float[Array, "n d"]:
+def point_set(key: Key, d: int, n_points: int, lengthscale: float) -> Float[Array, "n d"]:
     """The paper's even grid of cell centres, rho points per axis with rho^d <= n_points (rho <= 100,
     the paper's N = 100 in 1-d). When such a grid is coarser than the kappa lengthscale (high d),
     fall back to a Latin hypercube of n_points points."""
-    d, (lo, hi) = problem.d, problem.x_range
+    lo, hi = X_RANGE
     rho = min(100, int(math.floor(n_points ** (1 / d) + 1e-9)))
     if (hi - lo) / rho <= lengthscale:
         axis = lo + (hi - lo) * (np.arange(rho) + 0.5) / rho
@@ -146,11 +146,9 @@ def minimise_lcb(key, model, mask, c, p, Q, sqrt_beta, lam_max, n_random=1024, n
     return res.x[jnp.argmin(f)]
 
 
-@register("shilton")
 def run(
     key: Key,
     oracle: Oracle,
-    problem: Problem,
     subspace_dim: int = 1,
     inner_budget: int = 30,
     kappa_lengthscale: float = 0.3,
@@ -163,11 +161,11 @@ def run(
     Procedure"): subspace dimension 1, 30 inner-loop evaluations per subspace, SE prior kappa with
     lengthscale 0.3 (relative to a unit-width box), L2-SE model kernel K fitted by max likelihood,
     GP-UCB with Brochu's beta_t. lam_max, n_points, delta and kl_tol are ours, see README.md."""
-    k, d, B = problem.k, problem.d, problem.budget
-    lo, hi = problem.x_range
+    k, d, B = oracle.k, oracle.d, oracle.budget
+    lo, hi = X_RANGE
     ell = kappa_lengthscale * (hi - lo)  # paper's lengthscale is on A = [0, 1]
     key, key_c = jr.split(key)
-    C = point_set(key_c, problem, n_points, ell)
+    C = point_set(key_c, d, n_points, ell)
     N = len(C)
     l = jnp.full((d,), ell**2)
     W = karhunen_loeve(C, l, kl_tol)  # (N, r)
@@ -197,7 +195,7 @@ def run(
 
     # D_[0]: n_init draws from GP(0, kappa) before the outer loop (supplementary, caching section)
     key, sub = jr.split(key)
-    alphas, gs = map(np.asarray, draw(sub, problem.n_init))
+    alphas, gs = map(np.asarray, draw(sub, oracle.n_init))
     for alpha, g in zip(alphas, gs):
         observe(alpha, g)
 

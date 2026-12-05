@@ -40,16 +40,6 @@ class Result(NamedTuple):
     best_y: Scalar
 
 
-def default_l_range(d: int, x_range: rkhs.XRange, l_range: rkhs.LRange | tuple[None, None] = (None, None)):
-    """Squared lengthscale bounds, None defaulting to 1e-3 w^2 and d w^2 for the largest box
-    half-width w (the coverage lengthscale of the prior grows linearly with d)."""
-    lo, hi = x_range
-    w2 = float(np.max((np.asarray(hi) - np.asarray(lo)) / 2) ** 2)
-    l_min = 1e-3 * w2 if l_range[0] is None else l_range[0]
-    l_max = d * w2 if l_range[1] is None else l_range[1]
-    return float(l_min), float(l_max)
-
-
 def fixed_basis(
     key: Key,
     d: int,
@@ -59,11 +49,10 @@ def fixed_basis(
     l_range: rkhs.LRange | tuple[None, None] = (None, None),
 ) -> rkhs.RBFMixture["k m d"]:
     """m RBF atoms per output at Latin hypercube centers, all with the prior's coverage
-    lengthscale for m atoms (its median, no spread), and zero amplitudes: set them with
-    basis._replace(a=...).
+    lengthscale for m atoms (its median, no spread; l_range as rkhs.default_l_range), and
+    zero amplitudes: set them with basis._replace(a=...).
     """
-    l_range = default_l_range(d, x_range, l_range)
-    prior = rkhs.RBFMixture.sample(key, (k, m, d), l_range, (0.0, 0.0), x_range, sigma0=0.0)
+    prior = rkhs.RBFMixture.sample(key, (k, m, d), x_range, l_range, sigma0=0.0)
     lo, hi = x_range
     u = utils.latin_hypercube_sample(jr.fold_in(key, 1), (m, k * d)).reshape(m, k, d)
     x = utils.rescale(jnp.swapaxes(u, 0, 1), jnp.asarray(lo), jnp.asarray(hi))
@@ -116,7 +105,7 @@ def minimize(
     """
     if m is None:
         m = 16 if representation == "fixed" else 8
-    l_min, l_max = default_l_range(d, x_range, l_range)
+    l_min, l_max = (float(v) for v in rkhs.default_l_range(d, x_range, l_range))
     if fixed_l is not None:
         l_min = l_max = float(fixed_l)
     lo_x, hi_x = (jnp.broadcast_to(jnp.asarray(z, float), (k, m, d)).ravel() for z in x_range)

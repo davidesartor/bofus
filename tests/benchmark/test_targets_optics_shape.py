@@ -6,7 +6,7 @@ import pytest
 from scipy import optimize, special
 
 from test_acquisition import BOX, sample_functions
-from benchmark.problem import TARGETS
+from benchmark.targets import TARGETS
 from benchmark.targets.physics import Drum, GRINLens, HangingChain, SoapFilm
 from benchmark.targets.physics.catenary import catenoid_area, catenoid_parameters
 from benchmark.targets.physics.drum import J01, J11
