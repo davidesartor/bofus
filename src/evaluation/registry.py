@@ -27,5 +27,6 @@ def register(name: str) -> Callable[[Method], Method]:
 
 def get_method(name: str) -> Method:
     import baselines  # noqa: F401  (registers every baseline on import)
+    import methods  # noqa: F401  (registers our methods on import)
 
     return METHODS[name]

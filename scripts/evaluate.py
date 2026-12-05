@@ -1,6 +1,6 @@
 """Run one (method, target, seed) through the shared evaluation harness.
 
-    uv run scripts/evaluate.py --method random_prior --target gramacylee_ridge --seed 0
+    uv run scripts/evaluate.py --config ours_l2 --target gramacylee_ridge --seed 0
     uv run scripts/evaluate.py --method vien --target ackley_ridge --seed 3 --hparams '{"m": 8}'
 
 Results go to {results_dir}/{target}/{method}{tag}/seed_{seed}.npz with the observed values,
@@ -19,6 +19,7 @@ import jax.random as jr
 import numpy as np
 
 from evaluation import BudgetExhausted, Oracle, get_method, make_problem
+from evaluation.configs import CONFIGS
 
 
 def evaluate(method: str, target: str, seed: int, budget: int, n_init: int, hparams: dict):
@@ -27,7 +28,8 @@ def evaluate(method: str, target: str, seed: int, budget: int, n_init: int, hpar
     status = "complete"
     try:
         get_method(method)(jr.key(seed), oracle, problem, **hparams)
-        status = "returned early"  # a method that stops before the budget is suspicious
+        if oracle.remaining > 0:
+            status = "returned early"  # a method that stops before the budget is suspicious
     except BudgetExhausted:
         pass
     except Exception:
@@ -38,7 +40,8 @@ def evaluate(method: str, target: str, seed: int, budget: int, n_init: int, hpar
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--method", required=True)
+    parser.add_argument("--config", help="named configuration from evaluation.configs")
+    parser.add_argument("--method", help="method name, when not using --config")
     parser.add_argument("--target", required=True)
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--budget", type=int, default=256)
@@ -47,6 +50,13 @@ def main():
     parser.add_argument("--tag", default="", help="suffix for the method folder, e.g. _m16")
     parser.add_argument("--results_dir", default="results/jcgs2027")
     args = parser.parse_args()
+
+    if args.config is not None:
+        args.method, preset = CONFIGS[args.config]
+        args.hparams = json.dumps({**preset, **json.loads(args.hparams)})
+        args.tag = args.tag or args.config.removeprefix(args.method)
+    if args.method is None:
+        parser.error("give --config or --method")
 
     save_dir = f"{args.results_dir}/{args.target}/{args.method}{args.tag}"
     save_path = f"{save_dir}/seed_{args.seed}.npz"
