@@ -75,8 +75,6 @@ Q: does per-atom l remove the need to tune, and does it find the right scale?
   `max_frequency` in {1, 2, 4, 8}.
 - Graphic: distribution of the learned atom lengthscales at the incumbent against
   max_frequency. If learned l tracks the target's scale, that is the clean evidence.
-- Also mixed-scale targets (one coarse and one fine component) where no single fixed l
-  can work: the case only per-atom l solves.
 
 ## E3  Ambient RKHS and the L2 limit (main text: 1 small figure; rest supplement)
 Q: is l0 a harmless choice, and does the theory hold numerically?
