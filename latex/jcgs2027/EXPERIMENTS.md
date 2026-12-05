@@ -43,15 +43,17 @@ Kundu = fixed random-function subspace, Shilton = sequence of affine random subs
 Vien = coefficient-only search with KMP sparsification (its own acquisition optimizer is
 the one exception; keep everything else shared).
 
-Surrogate: since we are free to rewrite it, use ONE spec for all cells. Proposal: the
-field's default (BoTorch SingleTaskGP): constant mean, Gaussian likelihood, MAP with
-log-normal priors, standardized y, LogEI. Implement it in our JAX code and cross-check
-against BoTorch on vector inputs in a test, so the parameter-space cells ARE standard BO.
-Prior on the kernel scale: dimension-scaled log-normal on ARD lengthscales (Hvarfner et
-al. 2024); for the single function-space scale rho, a log-normal centered on the data's
-mean inverse distance (as now). REML / Student-t becomes an optional supplement ablation.
-Shared initial design: draws from the function-space prior, projected onto each
-candidate set (fixed basis: amplitudes only).
+DECISION: baselines on vector inputs run OFF-THE-SHELF BoTorch (SingleTaskGP defaults,
+LogEI/qLogEI, optimize_acqf; SAASBO and TuRBO as published). Our functional methods run in
+JAX on a loop that REPLICATES BoTorch's: standardized y, constant mean, Gaussian likelihood,
+MAP with BoTorch's default log-normal priors, LogEI, raw samples -> Boltzmann-selected
+restarts -> L-BFGS-B, same raw_samples / num_restarts / budget. Only the candidate set and
+kernel geometry change. A test checks that the JAX loop matches BoTorch on vector inputs.
+Open: BoTorch's lengthscale prior scales with input dimension; the function-space kernel
+has one scale rho per output, so we need its analogue (e.g. center on the data's mean
+inverse distance, as now). REML / Student-t: optional supplement ablation at most.
+Functional TuRBO (trust region = ball in the kernel metric) lives on branch
+`functional_turbo` as a separate contribution.
 
 ## E1  Main comparison (main text: 1 figure + 1 table)
 Q: does one untuned run of our method match or beat tuned competitors?
