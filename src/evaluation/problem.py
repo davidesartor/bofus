@@ -3,6 +3,7 @@ from functools import partial
 from typing import Callable
 
 from targets import Projection, Ridge, TestFunction
+from targets.physics import Drum, GRINLens, HangingChain, SoapFilm
 from vlse import Ackley, GramacyLee, Hartmann3, Michalewicz, Rosenbrock
 
 
@@ -42,6 +43,14 @@ TARGETS: dict[str, Callable[[], TestFunction]] = dict(
     hartmann_projection=partial(Projection, Hartmann3(normalized=True)),
     rosenbrock_projection=partial(Projection, Rosenbrock(d=4, normalized=True)),
     michalewicz_projection=partial(Projection, Michalewicz(d=5, normalized=True)),
+    # classical optics and shape optimisation, see targets/physics/README_classical.md
+    lens_luneburg=partial(GRINLens, "plane"),
+    lens_fisheye=partial(GRINLens, "rim"),
+    drum_lambda1=partial(Drum, 1),
+    drum_lambda2=partial(Drum, 2),
+    chain_catenary=HangingChain,
+    soapfilm_catenoid=partial(SoapFilm, 0.4),
+    soapfilm_goldschmidt=partial(SoapFilm, 0.6),
     **_gym_targets(),
 )
 
