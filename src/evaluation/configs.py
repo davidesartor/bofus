@@ -23,7 +23,12 @@ CONFIGS: dict[str, tuple[str, dict]] = {
     "ffbo": ("ffbo", {}),
     "botorch_fixed": ("botorch_fixed", {}),
     "cmaes": ("cmaes", {}),
+    "cmaes_ipop": ("cmaes_ipop", {}),
+    # the 2x2 cells on the BoTorch-replica loop (methods.shared)
+    **{
+        f"cell_{rep}_{geo}": ("shared", {"representation": rep, "geometry": geo})
+        for rep in ("fixed", "free")
+        for geo in ("ard", "rkhs")
+    },
+    "cell_free_l2": ("shared", {"representation": "free", "geometry": "l2"}),
 }
-
-# the 2x2 cells under the shared BoTorch-replica loop are still to be implemented:
-# fixed basis x {ARD, function-space kernel}, free atoms x {ARD, function-space kernel}

@@ -33,3 +33,5 @@ def ours(
         fixed_l=fixed_l,
         distance=distance,
     )
+
+from . import shared  # noqa: E402,F401  (registers "shared", the 2x2 cells)
