@@ -4,9 +4,13 @@ import jax.random as jr
 import pytest
 import equinox as eqx
 
-from bofus import kernels, rkhs
+from bofus import rkhs
 
 BOX = (-1.0, 1.0)
+
+
+def rbf(l, x1, x2):
+    return jnp.exp(-0.5 * jnp.sum(jnp.square(x1 - x2) / l, axis=-1))
 
 
 def random_mixture(key, k=2, m=4, d=3, l_min=0.5):
@@ -25,19 +29,9 @@ def test_mixture_sums_per_point_rbf_atoms():
     expected = jnp.einsum(
         "km,tkm->tk",
         f.a,
-        kernels.rbf(kernels.euclidean_distance(f.l, t[:, None, None, :], f.x)),
+        rbf(f.l, t[:, None, None, :], f.x),
     )
     assert jax.vmap(lambda z: f(z, BOX))(t) == pytest.approx(expected, abs=1e-6)
-
-
-def test_pad_to_leaves_evaluations_unchanged():
-    """Padded atoms carry zero weight, so they must not move the function values."""
-    f = random_mixture(jr.key(0))
-    padded = f.pad_to(jr.key(2), 9, (0.01, 1.0), BOX)
-    t = jr.uniform(jr.key(1), (7, 3))
-    assert padded.a.shape[-1] == 9
-    evaluate = lambda g: jax.vmap(lambda z: g(z, BOX))(t)
-    assert evaluate(padded) == pytest.approx(evaluate(f), abs=1e-6)
 
 
 def test_ambient_inner_product_norm_is_positive():
@@ -63,7 +57,7 @@ def test_ambient_inner_product_matches_plain_rkhs_when_l_is_ambient():
     f1 = rkhs.RBFMixture(jnp.broadcast_to(l0, x1.shape), x1, a1)
     f2 = rkhs.RBFMixture(jnp.broadcast_to(l0, x2.shape), x2, a2)
 
-    Kxx = kernels.rbf(kernels.euclidean_distance(l0, x1[0][:, None], x2[0][None]))
+    Kxx = rbf(l0, x1[0][:, None], x2[0][None])
     plain = jnp.einsum("ij,i,j->", Kxx, a1[0], a2[0])
     ambient = rkhs.inner(f1, f2, l0, BOX)
     assert float(ambient[0]) == pytest.approx(float(plain), rel=1e-5)

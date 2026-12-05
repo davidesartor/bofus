@@ -1,14 +1,30 @@
-"""Functional Bayesian optimization: minimize a black-box functional over RBF mixtures."""
+"""Functional Bayesian optimization: minimize a black-box functional over RBF mixtures.
+
+The loop replicates off-the-shelf BoTorch (SingleTaskGP, fit_gpytorch_mll, analytic
+LogExpectedImprovement, optimize_acqf, see gp.py and acquisition.py). Only two things vary:
+- representation: how a parameter vector z in a box maps to a candidate function,
+  "fixed" (the amplitudes of a fixed RBF basis) or "free" (every atom's log squared
+  lengthscale, center and amplitude);
+- geometry: how two candidates are compared, "ard" (BoTorch's ARD kernel on the parameter
+  vector normalized to the unit cube) or "rkhs" / "l2" (the same kernel on function-space
+  distances, one lengthscale per output).
+
+Function-space features: per output o, the squared distance between candidates is divided
+by its mean over a fixed reference set of uniform parameter draws, times 1/6, so each
+output distance has the scale of one unit-interval coordinate (E[(u - v)^2] = 1/6 for
+u, v ~ U(0, 1)); the GP then sees one feature per output.
+"""
 
 from typing import Callable, NamedTuple
 
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 import jax.random as jr
 import numpy as np
-from jaxtyping import Array, Float, Scalar
+from jaxtyping import Array, Float, Key, Scalar
 
-from . import acquisition, gp, kernels, rkhs
+from . import acquisition, gp, rkhs, utils
 
 # objective(u, x_range=..., periodic=...) -> scalar to minimize, where u(x, x_range=...,
 # periodic=...) evaluates the candidate function at a point x of shape (d,)
@@ -18,22 +34,40 @@ Objective = Callable[..., Scalar]
 class Result(NamedTuple):
     """Every evaluated function and value, and the best of them."""
 
-    f: rkhs.RBFMixture["n k m d"]  # evaluated functions, padded atoms have zero amplitude
+    f: rkhs.RBFMixture["n k m d"]  # evaluated functions
     y: Float[Array, "n"]  # objective values
     best_f: rkhs.RBFMixture["k m d"]
     best_y: Scalar
 
 
-def expand_to(fs: rkhs.RBFMixture["n o m d"], ys: Float[Array, "n"], size: int):
-    """Grow the observation axis to size, filling new slots with zeroed copies of the first."""
+def default_l_range(d: int, x_range: rkhs.XRange, l_range: rkhs.LRange | tuple[None, None] = (None, None)):
+    """Squared lengthscale bounds, None defaulting to 1e-3 w^2 and d w^2 for the largest box
+    half-width w (the coverage lengthscale of the prior grows linearly with d)."""
+    lo, hi = x_range
+    w2 = float(np.max((np.asarray(hi) - np.asarray(lo)) / 2) ** 2)
+    l_min = 1e-3 * w2 if l_range[0] is None else l_range[0]
+    l_max = d * w2 if l_range[1] is None else l_range[1]
+    return float(l_min), float(l_max)
 
-    def expand(x: Float[Array, "n ..."], fill: Array) -> Float[Array, "size ..."]:
-        return jnp.concat([x, jnp.broadcast_to(fill, (size - len(x), *fill.shape))])
 
-    first = jax.tree.map(lambda z: z[0], fs)
-    fs = jax.tree.map(expand, fs, first._replace(a=jnp.zeros_like(first.a)))
-    ys = expand(ys, jnp.asarray(jnp.nan))
-    return fs, ys
+def fixed_basis(
+    key: Key,
+    d: int,
+    k: int,
+    m: int,
+    x_range: rkhs.XRange = (-1.0, 1.0),
+    l_range: rkhs.LRange | tuple[None, None] = (None, None),
+) -> rkhs.RBFMixture["k m d"]:
+    """m RBF atoms per output at Latin hypercube centers, all with the prior's coverage
+    lengthscale for m atoms (its median, no spread), and zero amplitudes: set them with
+    basis._replace(a=...).
+    """
+    l_range = default_l_range(d, x_range, l_range)
+    prior = rkhs.RBFMixture.sample(key, (k, m, d), l_range, (0.0, 0.0), x_range, sigma0=0.0)
+    lo, hi = x_range
+    u = utils.latin_hypercube_sample(jr.fold_in(key, 1), (m, k * d)).reshape(m, k, d)
+    x = utils.rescale(jnp.swapaxes(u, 0, 1), jnp.asarray(lo), jnp.asarray(hi))
+    return rkhs.RBFMixture(prior.l, x, jnp.zeros((k, m)))
 
 
 def minimize(
@@ -43,113 +77,139 @@ def minimize(
     budget: int,
     *,
     n_init: int = 8,
-    m: int = 8,
+    m: int | None = None,
     x_range: rkhs.XRange = (-1.0, 1.0),
     periodic: tuple[bool, ...] | None = None,
-    profile: kernels.Profile = kernels.matern52,
-    distance: str = "rkhs",
+    representation: str = "free",
+    geometry: str = "rkhs",
     fixed_l: float | None = None,
     l_range: tuple[float | None, float | None] = (None, None),
     a_range: tuple[float, float] = (-3.0, 3.0),
-    batch_size: int = 1,
+    raw_samples: int = 512,
+    num_restarts: int = 10,
     include_zero: bool = False,
     seed: int = 0,
-    resume: tuple[rkhs.RBFMixture, Float[Array, "n"]] | None = None,
-    callback: Callable[[int, rkhs.RBFMixture, Float[Array, "n"]], None] | None = None,
+    callback: Callable[[int, rkhs.RBFMixture, float], None] | None = None,
     verbose: bool = False,
 ) -> Result:
     """Minimize objective over functions u: x_range^d -> R^k represented as RBF mixtures.
-
-    Sequential (batch) EI loop on a GP over functions. The number of atoms doubles in stages
-    up to m, each stage doubling the observations; the last stage runs until budget.
 
     Args:
         objective: called as objective(u, x_range=x_range, periodic=periodic).
         d, k: input and output dimension of the candidate functions.
         budget: total evaluations, the n_init initial design included.
-        distance: "rkhs" (ambient RKHS at the smallest lengthscale) or "l2" (L2 on the box).
+        n_init: initial design size, uniform draws in the parameter box.
+        m: atoms per output, default 16 for the fixed basis and 8 free atoms.
+        representation: "free" (per-atom log l, x, a) or "fixed" (amplitudes of m atoms at
+            Latin hypercube centers with the prior's coverage lengthscale).
+        geometry: "rkhs" (ambient RKHS at the smallest lengthscale), "l2" (L2 on the box) or
+            "ard" (ARD kernel on the normalized parameter vector).
         fixed_l: share this squared lengthscale across atoms (non-adaptive, as in our
             NeurIPS 2026 paper) instead of learning one per atom.
         l_range: squared lengthscale bounds; None defaults to 1e-3 w^2 and d w^2 for the box
-            half-width w (the coverage lengthscale of the prior grows linearly with d).
+            half-width w.
+        a_range: amplitude bounds.
+        raw_samples, num_restarts: acquisition optimizer settings, as BoTorch's optimize_acqf.
         include_zero: make the first initial design point the zero function (e.g. the idle
             action in control), a floor the search starts from.
-        resume: (f, y) of earlier evaluations to continue from as if never interrupted.
-        callback: called as callback(n, f, y) after every evaluation, with the first n valid.
+        callback: called as callback(n, u, y) after every evaluation, n evaluations done.
     """
-    key, key_init = jr.split(jr.key(seed))
-    lo, hi = x_range
-    w2 = float(np.max((np.asarray(hi) - np.asarray(lo)) / 2) ** 2)
-    l_min = 1e-3 * w2 if l_range[0] is None else l_range[0]
-    l_max = d * w2 if l_range[1] is None else l_range[1]
+    if m is None:
+        m = 16 if representation == "fixed" else 8
+    l_min, l_max = default_l_range(d, x_range, l_range)
     if fixed_l is not None:
-        l_min = l_max = fixed_l
-    l_range = (jnp.asarray(l_min, dtype=float), jnp.asarray(l_max, dtype=float))
-    a_range = tuple(jnp.asarray(a, dtype=float) for a in a_range)
+        l_min = l_max = float(fixed_l)
+    lo_x, hi_x = (jnp.broadcast_to(jnp.asarray(z, float), (k, m, d)).ravel() for z in x_range)
+    key_rep, key_ref, key_init, key = jr.split(jr.key(seed), 4)
 
-    # rkhs distance at the smallest lengthscale, or L2 on the box
-    if distance not in ("rkhs", "l2"):
-        raise ValueError(f"distance must be 'rkhs' or 'l2', not {distance!r}")
-    l0 = jnp.broadcast_to(l_range[0], (d,)) if distance == "rkhs" else None
+    # representation: a parameter vector z in the box [lo, hi] -> a candidate function
+    if representation == "fixed":
+        basis = fixed_basis(jr.fold_in(key_rep, 0), d, k, m, x_range, (l_min, l_max))
+        lo, hi = jnp.full(k * m, a_range[0]), jnp.full(k * m, a_range[1])
 
-    schedule = [1 << s for s in range((m - 1).bit_length())] + [m]
+        def to_function(z: Float[Array, "p"]) -> rkhs.RBFMixture["k m d"]:
+            return basis._replace(a=z.reshape(k, m))
 
-    def evaluate(f) -> Scalar:
-        return objective(f, x_range=x_range, periodic=periodic)
+    elif representation == "free":
+        n_l = 0 if fixed_l is not None else k * m * d  # a fixed lengthscale is not searched
+        n_x = k * m * d
+        lo = jnp.concatenate([jnp.full(n_l, np.log(l_min)), lo_x, jnp.full(k * m, a_range[0])])
+        hi = jnp.concatenate([jnp.full(n_l, np.log(l_max)), hi_x, jnp.full(k * m, a_range[1])])
 
-    if resume is None:
-        # initial design from the mixture prior of the first stage
-        fs = rkhs.RBFMixture.sample(key_init, (n_init, k, schedule[0], d), l_range, a_range, x_range)
-        if include_zero:
-            fs = fs._replace(a=fs.a.at[0].set(0.0))
-        ys = []
-        for i in range(n_init):
-            ys.append(evaluate(jax.tree.map(lambda z: z[i], fs)))
-            if callback is not None:
-                callback(i + 1, fs, jnp.asarray(ys + [jnp.nan] * (n_init - i - 1)))
-        ys = jnp.asarray(ys)
+        def to_function(z: Float[Array, "p"]) -> rkhs.RBFMixture["k m d"]:
+            log_l, x, a = z[:n_l], z[n_l : n_l + n_x], z[n_l + n_x :]
+            l = jnp.full((k, m, d), l_min) if n_l == 0 else jnp.exp(log_l).reshape(k, m, d)
+            return rkhs.RBFMixture(l, x.reshape(k, m, d), a.reshape(k, m))
+
     else:
-        # replay the key splits of the acquisitions already made (one per batch)
-        fs, ys = resume
-        for _ in range(-(-(len(ys) - n_init) // batch_size)):
-            key, _ = jr.split(key)
+        raise ValueError(f"representation must be 'fixed' or 'free', not {representation!r}")
 
-    i, stage_end = len(ys), n_init
-    for m_stage in schedule:
-        stage_end = budget if m_stage == m else min(budget, 2 * stage_end)
-        if i >= stage_end:
-            continue
+    # geometry: squared feature differences between two batches of parameter vectors
+    if geometry == "ard":
 
-        # inert atoms from the prior, zero amplitude keeps the stored evaluations
-        if m_stage > fs.l.shape[-2]:
-            key_pad = jr.fold_in(key_init, m_stage)
-            fs = fs.pad_to(key_pad, m_stage, l_range, x_range)
+        def features(z1: Float[Array, "n1 p"], z2: Float[Array, "n2 p"]) -> Float[Array, "n1 n2 p"]:
+            u1 = (z1 - lo) / (hi - lo)
+            u2 = (z2 - lo) / (hi - lo)
+            return jnp.square(u1[:, None, :] - u2[None, :, :])
 
-        while i < stage_end:
-            # grow the buffers in powers of two, so each size compiles once
-            if i == len(ys):
-                fs, ys = expand_to(fs, ys, min(stage_end, 1 << i.bit_length()))
+    elif geometry in ("rkhs", "l2"):
+        # ambient rkhs at the smallest atom lengthscale, or L2 on the box
+        l0 = jnp.full(d, l_min) if geometry == "rkhs" else None
 
-            key, key_step = jr.split(key)
-            key_fit, key_acq = jr.split(key_step)
-            surrogate = gp.GaussianProcess.fit(
-                key_fit, fs, ys, profile=profile, x_range=x_range, l0=l0, periodic=periodic
-            )
-            f_batch = acquisition.optimize_expected_improvement(
-                key_acq, surrogate, l_range, a_range, batch_size=batch_size
-            )
+        def raw(z1: Float[Array, "n1 p"], z2: Float[Array, "n2 p"]) -> Float[Array, "n1 n2 k"]:
+            f1 = jax.vmap(to_function)(z1)
+            f2 = jax.vmap(to_function)(z2)
+            return gp.pairwise_squared_distance(l0, x_range, f1, f2, periodic)
 
-            # evaluate and store each candidate, truncating the batch at the stage end
-            for j in range(min(batch_size, stage_end - i)):
-                f = jax.tree.map(lambda z: z[j], f_batch)
-                fs = jax.tree.map(lambda z, w: z.at[i].set(w), fs, f)
-                ys = ys.at[i].set(evaluate(f))
-                i += 1
-                if verbose:
-                    print(f"Iteration {i} (m={m_stage}): current = {ys[i - 1]:.6g}, best = {jnp.nanmin(ys):.6g}")
-                if callback is not None:
-                    callback(i, fs, ys)
+        # each output's distance scaled to one unit-interval coordinate on a reference set
+        n_reference = 64
+        reference = jr.uniform(key_ref, (n_reference, len(lo)), minval=lo, maxval=hi)
+        d2 = raw(reference, reference)
+        off_diagonal = ~jnp.eye(n_reference, dtype=bool)[..., None]
+        scale = jnp.mean(d2, axis=(0, 1), where=off_diagonal & jnp.isfinite(d2)) * 6.0
 
-    fs, ys = jax.tree.map(lambda z: z[:i], fs), ys[:i]
-    best = jnp.nanargmin(ys)
-    return Result(fs, ys, jax.tree.map(lambda z: z[best], fs), ys[best])
+        def features(z1: Float[Array, "n1 p"], z2: Float[Array, "n2 p"]) -> Float[Array, "n1 n2 k"]:
+            return raw(z1, z2) / scale
+
+    else:
+        raise ValueError(f"geometry must be 'ard', 'rkhs' or 'l2', not {geometry!r}")
+
+    def evaluate(z: Float[Array, "p"]) -> float:
+        u = to_function(z)
+        y = float(objective(u, x_range=x_range, periodic=periodic))
+        if callback is not None:
+            callback(len(ys) + 1, u, y)
+        if verbose:
+            best = min([y, *ys], key=lambda v: v if np.isfinite(v) else np.inf)
+            print(f"Evaluation {len(ys) + 1}: current = {y:.6g}, best = {best:.6g}")
+        return y
+
+    # initial design: uniform draws in the parameter box, amplitudes last in both representations
+    p = len(lo)
+    Z = jr.uniform(key_init, (n_init, p), minval=lo, maxval=hi)
+    if include_zero:
+        Z = Z.at[0, -k * m :].set(0.0)
+    ys: list[float] = []
+    for z in Z:
+        ys.append(evaluate(z))
+
+    # buffers grow in powers of two, padded with copies of the first point and nan values,
+    # so each size compiles once
+    step = eqx.filter_jit(
+        lambda key, Z, y_std: acquisition.suggest(key, features, lo, hi, Z, y_std, raw_samples, num_restarts)
+    )
+    while len(ys) < budget:
+        n = len(ys)
+        size = 1 << max(n - 1, 1).bit_length()
+        Zp = jnp.concatenate([Z, jnp.broadcast_to(Z[0], (size - n, p))])
+        yp = jnp.concatenate([jnp.asarray(ys), jnp.full(size - n, jnp.nan)])
+        key, sub = jr.split(key)
+        y_std, _, _ = gp.standardize(yp)
+        z = step(sub, Zp, y_std)
+        Z = jnp.concatenate([Z, z[None]])
+        ys.append(evaluate(z))
+
+    fs = jax.vmap(to_function)(Z)
+    y = jnp.asarray(ys)
+    best = int(jnp.argmin(jnp.where(jnp.isfinite(y), y, jnp.inf)))
+    return Result(fs, y, jax.tree.map(lambda z: z[best], fs), y[best])

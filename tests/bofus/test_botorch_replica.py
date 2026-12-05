@@ -1,4 +1,4 @@
-"""The shared loop must match off-the-shelf BoTorch on vector inputs (ARD geometry)."""
+"""bofus.gp and LogEI must match off-the-shelf BoTorch on vector inputs (ARD geometry)."""
 
 import jax.numpy as jnp
 import numpy as np
@@ -13,8 +13,8 @@ from botorch.models import SingleTaskGP  # noqa: E402
 from botorch.models.transforms.outcome import Standardize  # noqa: E402
 from gpytorch.mlls import ExactMarginalLogLikelihood  # noqa: E402
 
-from benchmark.methods.shared import Hyper, Posterior, fit, neg_log_posterior, standardize  # noqa: E402
 from bofus import acquisition  # noqa: E402
+from bofus.gp import Hyper, Posterior, fit, neg_log_posterior, standardize  # noqa: E402
 
 
 @pytest.fixture

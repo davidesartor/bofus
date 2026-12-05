@@ -11,7 +11,7 @@ NEURIPS_FIXED_L = (0.16, 0.04, 0.01, 0.0025)
 CONFIGS: dict[str, tuple[str, dict]] = {
     # ours and its ablations
     "ours": ("ours", {}),
-    "ours_l2": ("ours", {"distance": "l2"}),
+    "ours_l2": ("ours", {"geometry": "l2"}),
     **{f"ours_fixed_l{l:g}": ("ours", {"fixed_l": l}) for l in NEURIPS_FIXED_L},
     # references
     "random_prior": ("random_prior", {}),
@@ -24,11 +24,8 @@ CONFIGS: dict[str, tuple[str, dict]] = {
     "botorch_fixed": ("botorch_fixed", {}),
     "cmaes": ("cmaes", {}),
     "cmaes_ipop": ("cmaes_ipop", {}),
-    # the 2x2 cells on the BoTorch-replica loop (methods.shared)
-    **{
-        f"cell_{rep}_{geo}": ("shared", {"representation": rep, "geometry": geo})
-        for rep in ("fixed", "free")
-        for geo in ("ard", "rkhs")
-    },
-    "cell_free_l2": ("shared", {"representation": "free", "geometry": "l2"}),
+    # the other 2x2 cells (ours is free_rkhs)
+    "fixed_ard": ("ours", {"representation": "fixed", "geometry": "ard"}),
+    "fixed_rkhs": ("ours", {"representation": "fixed", "geometry": "rkhs"}),
+    "free_ard": ("ours", {"representation": "free", "geometry": "ard"}),
 }

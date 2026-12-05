@@ -18,12 +18,48 @@ import jax
 import jax.numpy as jnp
 import jax.random as jr
 import numpy as np
-from jax.scipy.linalg import cho_solve
-from jaxtyping import Array, Float, Key
+from jax.scipy.linalg import cho_solve, cholesky
+from jaxtyping import Array, Float, Key, Scalar
 from vlse import optim
 
-from bofus import gp, kernels, rkhs, utils
+from bofus import rkhs, utils
 from benchmark import Oracle, Problem, register
+
+
+def rbf(l: Float[Array, "... d"], x1: Float[Array, "... d"], x2: Float[Array, "... d"]) -> Float[Array, "..."]:
+    """Squared exponential kernel exp(-0.5 sum_j (x1_j - x2_j)^2 / l_j) on points."""
+    return jnp.exp(-0.5 * jnp.sum(jnp.square(x1 - x2) / l, axis=-1))
+
+
+@jax.jit
+def factorize(K: Float[Array, "n n"], y: Float[Array, "n"]):
+    """Cholesky factor and solves of K, with the trend b, the REML scale nu and its dof.
+    A nan observation marks padding, masked to an identity block of the factor.
+    """
+    EPS, TINY = utils.eps(y.dtype), utils.tiny(y.dtype)
+    mask = jnp.isfinite(y)
+    dof = jnp.maximum(mask.sum() - 1, 1).astype(y.dtype)
+    K = utils.mask_covariance(K, mask)
+    y = jnp.where(mask, y, 0.0)
+
+    # one solve for K^-1 @ 1 and K^-1 @ y, the trend b weights the observations by Ki_1
+    K_chol = cholesky(K, lower=True)
+    Ki_1, Ki_y = cho_solve((K_chol, True), jnp.stack([1.0 * mask, y], axis=-1)).T
+    b = jnp.average(y, weights=Ki_1)
+
+    # REML scale nu, one dof spent on b, floored at the float resolution of constant observations
+    Ki_r = Ki_y - b * Ki_1
+    nu = jnp.sum(jnp.where(mask, (y - b) * Ki_r, 0.0)) / dof
+    resolution = EPS * jnp.max(jnp.abs(y))
+    nu = jnp.maximum(nu, jnp.maximum(resolution**2, TINY))
+    return K_chol, Ki_1, Ki_r, b, nu, dof
+
+
+def reml_loglikelihood(K: Float[Array, "n n"], y: Float[Array, "n"]) -> Scalar:
+    """REML likelihood: trend integrated out under a flat prior, scale nu concentrated."""
+    K_chol, Ki_1, _, _, nu, dof = factorize(K, y)
+    logdetK = 2.0 * jnp.sum(jnp.log(jnp.diag(K_chol))) + jnp.log(Ki_1.sum())
+    return -0.5 * (dof * jnp.log(nu) + logdetK)
 
 
 def point_set(key: Key, problem: Problem, n_points: int, lengthscale: float) -> Float[Array, "n d"]:
@@ -42,7 +78,7 @@ def point_set(key: Key, problem: Problem, n_points: int, lengthscale: float) -> 
 def karhunen_loeve(C: Float[Array, "n d"], l: float, tol: float) -> Float[Array, "n r"]:
     """W with K_CC ~ V diag(s) V^T, W = V diag(s^-1/2) on the eigenpairs with s > tol * max(s).
     A draw h ~ GP(0, kappa) on C is h_C = K_CC W z, z ~ N(0, I_r), with coefficients alpha = W z."""
-    K = kernels.rbf(kernels.euclidean_distance(C[:, None], C[None], l))
+    K = rbf(l, C[:, None], C[None])
     s, V = np.linalg.eigh(np.asarray(K))
     keep = s > tol * s.max()
     return jnp.asarray(V[:, keep] / np.sqrt(s[keep]))
@@ -57,7 +93,7 @@ def beta_ucb(t: int, d: int, delta: float) -> float:
 @partial(jax.jit, static_argnames="restarts")
 def fit_gp(key: Key, d2: Float[Array, "B B"], y: Float[Array, "B"], restarts: int = 2):
     """Max-likelihood fit of the L2-SE kernel exp(-rho ||g - g'||^2 / 2) + nugget on observations
-    padded with nan. Scale and constant trend are concentrated out (REML, bofus.gp.factorize)."""
+    padded with nan. Scale and constant trend are concentrated out (REML, factorize)."""
     mask = jnp.isfinite(y)
     valid = mask[:, None] & mask[None, :] & ~jnp.eye(len(y), dtype=bool)
     rho_scale = 1 / jnp.maximum(jnp.mean(d2, where=valid), utils.tiny(d2.dtype))
@@ -66,15 +102,15 @@ def fit_gp(key: Key, d2: Float[Array, "B B"], y: Float[Array, "B"], restarts: in
 
     def covariance(log_params):
         rho, g = jnp.exp(log_params) * jnp.array([rho_scale, 1.0])
-        return kernels.rbf(utils.safe_sqrt(rho * d2)) + g * jnp.eye(len(y))
+        return jnp.exp(-0.5 * rho * jnp.maximum(d2, 0.0)) + g * jnp.eye(len(y))
 
-    loss = lambda p: -gp.loglikelihood(covariance(p), y)
+    loss = lambda p: -reml_loglikelihood(covariance(p), y)
     starts = jr.uniform(key, (restarts, 2), minval=lo, maxval=hi)
     solve = lambda p0: optim.minimise(loss, p0, bounds=(lo, hi), max_iterations=50)
     res = jax.vmap(solve)(starts)
     best = jnp.nanargmin(jnp.where(jnp.isfinite(res.f), res.f, jnp.inf))
     log_params = res.x[best]
-    K_chol, Ki_1, Ki_r, b, nu, _ = gp.factorize(covariance(log_params), y)
+    K_chol, Ki_1, Ki_r, b, nu, _ = factorize(covariance(log_params), y)
     rho = jnp.exp(log_params[0]) * rho_scale
     return rho, K_chol, Ki_1, Ki_r, b, nu
 
@@ -83,7 +119,7 @@ def predict(model, d2: Float[Array, "B"], mask) -> tuple[Float[Array, ""], Float
     """Posterior mean and standard deviation of f (no nugget) at a function with squared L2
     distances d2 to the observations, the constant trend's uncertainty included."""
     rho, K_chol, Ki_1, Ki_r, b, nu = model
-    k = jnp.where(mask, kernels.rbf(utils.safe_sqrt(rho * jnp.maximum(d2, 0.0))), 0.0)
+    k = jnp.where(mask, jnp.exp(-0.5 * rho * jnp.maximum(d2, 0.0)), 0.0)
     Ki_k = cho_solve((K_chol, True), k)
     trend = 1.0 - Ki_1 @ k
     var = 1.0 - k @ Ki_k + trend**2 / jnp.sum(Ki_1)
@@ -135,7 +171,7 @@ def run(
     N = len(C)
     l = jnp.full((d,), ell**2)
     W = karhunen_loeve(C, l, kl_tol)  # (N, r)
-    K_CC_W = kernels.rbf(kernels.euclidean_distance(C[:, None], C[None], l)) @ W  # (N, r)
+    K_CC_W = rbf(l, C[:, None], C[None]) @ W  # (N, r)
     w = (hi - lo) ** d / N  # quadrature weight tau^m of the grid approximation of the L2 norm
 
     atoms_l = jnp.broadcast_to(l, (k, N, d))

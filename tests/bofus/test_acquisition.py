@@ -4,14 +4,7 @@ import jax.random as jr
 import jax.scipy as jsp
 import pytest
 
-from bofus import gp
-from bofus.acquisition import (
-    log_expected_improvement,
-    log_student_t_expected_improvement,
-    optimize_expected_improvement,
-    q_log_expected_improvement,
-    upper_confidence_bound,
-)
+from bofus.acquisition import boltzmann_select, log_expected_improvement, suggest
 from bofus.rkhs import RBFMixture
 
 
@@ -59,33 +52,33 @@ def test_broadcasts_over_batch_shapes():
     assert out == pytest.approx(float(naive_log_ei(0.0, 1.0, 0.0)))
 
 
-@pytest.mark.parametrize("sigma", [1.0, 1e-3], ids=lambda s: f"sigma={s:g}")
-def test_single_point_q_log_ei_matches_analytic(sigma):
-    """The relu temperature sits far below the posterior scale, so small improvements stay EI."""
-    mu, y_best = jnp.array([0.5 * sigma]), jnp.array(0.0)
-    eps = jr.normal(jr.key(0), (50_000, 1))
-    got = q_log_expected_improvement(mu, jnp.array([[sigma**2]]), y_best, eps)
-    expected = log_expected_improvement(mu[0], jnp.array(sigma), y_best)
-    assert got == pytest.approx(expected, abs=5e-2)
+def test_boltzmann_select_is_distinct_and_keeps_the_argmax():
+    values = jr.normal(jr.key(0), (64,)).at[5].set(jnp.nan).at[17].set(10.0)
+    idx = boltzmann_select(jr.key(1), values, 10)
+    assert len(set(idx.tolist())) == 10
+    assert 17 in idx.tolist() and 5 not in idx.tolist()
 
 
-def test_ucb_matches_formula_and_broadcasts():
-    mu = jnp.linspace(-1.0, 1.0, 5)
-    sigma = jnp.ones((3, 5))
-    out = upper_confidence_bound(mu, sigma, jnp.array(4.0))
-    assert out.shape == (3, 5)
-    assert out == pytest.approx(-mu + 2.0 * sigma)
+def test_suggest_stays_in_the_box_and_beats_the_data():
+    """On a smooth 2-d bowl the suggestion is inside the box and not an observed point."""
+    lo, hi = jnp.array([-1.0, 0.0]), jnp.array([1.0, 2.0])
+    Z = jr.uniform(jr.key(0), (8, 2), minval=lo, maxval=hi)
+    y = jnp.sum(jnp.square(Z - jnp.array([0.2, 1.1])), axis=-1)
+    y_std = (y - y.mean()) / y.std()
+    # nan padding must be ignored
+    Zp = jnp.concatenate([Z, jnp.broadcast_to(Z[0], (8, 2))])
+    yp = jnp.concatenate([y_std, jnp.full(8, jnp.nan)])
+
+    def features(z1, z2):
+        u1, u2 = (z1 - lo) / (hi - lo), (z2 - lo) / (hi - lo)
+        return jnp.square(u1[:, None, :] - u2[None, :, :])
+
+    z = suggest(jr.key(1), features, lo, hi, Zp, yp, raw_samples=128, num_restarts=4)
+    assert z.shape == (2,) and bool(jnp.all((z >= lo) & (z <= hi)))
+    assert float(jnp.min(jnp.sum(jnp.square(Z - z), axis=-1))) > 1e-8
 
 
-def test_matches_vmap_over_scalars():
-    mu = jnp.linspace(-5.0, 5.0, 11)
-    sigma, y_best = jnp.array(0.3), jnp.array(1.0)
-    batched = log_expected_improvement(mu, sigma, y_best)
-    vmapped = jax.vmap(lambda m: log_expected_improvement(m, sigma, y_best))(mu)
-    assert batched == pytest.approx(vmapped)
-
-
-# ---- sampling and optimization over RBF mixtures ----
+# ---- helpers shared with the benchmark tests ----
 
 L_RANGE = (jnp.array(0.05**2), jnp.array(0.4**2))
 A_RANGE = (jnp.array(-3.0), jnp.array(3.0))
@@ -95,67 +88,3 @@ BOX = (-1.0, 1.0)
 def sample_functions(key, shape, l_range=L_RANGE):
     """Mixtures from the prior."""
     return RBFMixture.sample(key, shape, l_range, A_RANGE, BOX)
-
-
-def make_surrogate(n=8, k=2, m=3, d=2, seed=0):
-    key = jr.key(seed)
-    fs = sample_functions(key, (n, k, m, d))
-    ys = jr.normal(key, (n,))
-    l0 = jnp.full(d, L_RANGE[0])
-    return fs, ys, gp.GaussianProcess.fit(key, fs, ys, x_range=BOX, l0=l0)
-
-
-def test_optimize_returns_valid_candidate():
-    _, ys, surrogate = make_surrogate()
-    best = optimize_expected_improvement(jr.key(3), surrogate, L_RANGE, A_RANGE)
-
-    def neg_log_ei(f):
-        mu, cov = surrogate.predict_joint(f)
-        return -log_expected_improvement(
-            mu.squeeze(), cov.squeeze() ** 0.5, jnp.nanmin(surrogate.y)
-        )
-
-    assert bool(jnp.isfinite(neg_log_ei(best)))
-    assert bool(jnp.isfinite(best.a).all())
-
-    # the refined candidate must stay inside the box constraints
-    assert bool((best.l <= L_RANGE[1] + 1e-8).all())
-    assert bool(((best.x >= -1.0) & (best.x <= 1.0)).all())
-
-
-def test_optimize_with_mixed_constraints():
-    periodic = (True, False)
-    fs = sample_functions(jr.key(0), (8, 2, 3, 2))
-    ys = jr.normal(jr.key(1), (8,))
-    l0 = jnp.full(2, L_RANGE[0])
-    surrogate = gp.GaussianProcess.fit(
-        jr.key(3), fs, ys, x_range=BOX, l0=l0, periodic=periodic
-    )
-    best = optimize_expected_improvement(jr.key(2), surrogate, L_RANGE, A_RANGE)
-    assert bool(jnp.isfinite(surrogate.predict_joint(best)[0]).all())
-    assert bool(((best.x[..., 0] >= -1.0) & (best.x[..., 0] <= 1.0)).all())
-
-
-def test_student_t_ei_matches_quadrature():
-    """Student-t log EI equals the integral of (y_best - y)+ against the t density, gradients finite."""
-    dof, sigma, y_best = jnp.array(4.0), jnp.array(1.3), jnp.array(0.0)
-    t = jnp.linspace(-1e3, 1e3, 2_000_001)
-    for mu in [-2.0, 0.0, 1.5, 8.0, 40.0]:
-        y = mu + sigma * t
-        integrand = jnp.maximum(y_best - y, 0.0) * jsp.stats.t.pdf(t, dof)
-        expected = jnp.log(jnp.trapezoid(integrand, t))
-        got = log_student_t_expected_improvement(jnp.array(mu), sigma, y_best, dof)
-        assert got == pytest.approx(expected, abs=1e-3)
-        grad = jax.grad(log_student_t_expected_improvement)(
-            jnp.array(mu), sigma, y_best, dof
-        )
-        assert bool(jnp.isfinite(grad))
-
-
-def test_student_t_ei_tends_to_gaussian():
-    mu = jnp.linspace(-3.0, 1.2, 25)
-    sigma, y_best = jnp.array(0.7), jnp.array(0.5)
-    t_ei = log_student_t_expected_improvement(mu, sigma, y_best, jnp.array(1e3))
-    assert t_ei == pytest.approx(
-        log_expected_improvement(mu, sigma, y_best), rel=1e-2, abs=1e-2
-    )

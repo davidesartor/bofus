@@ -83,12 +83,6 @@ class RBFMixture(NamedTuple):
         a = jr.normal(key_a, (*b, m)) * jnp.sqrt((m + 1) / (m * coverage))
         return cls(l.clip(*l_range), x, a.clip(*a_range))
 
-    def pad_to(self, key: Key, m: int, l_range: LRange, x_range: XRange) -> Self:
-        """Pad to m atoms drawn from the prior with zero amplitude, so evaluations are unchanged."""
-        *b, m0, d = self.l.shape
-        pad = self.sample(key, (*b, m - m0, d), l_range, (0.0, 0.0), x_range)
-        return jax.tree.map(lambda z, w: jnp.concat([z, w], axis=len(b)), self, pad)
-
 
 def log_rbf(
     x: Float[Array, "... d"],
