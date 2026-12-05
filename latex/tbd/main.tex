@@ -58,14 +58,20 @@ Our contributions are:
   and $d$.
   % code: RBFMixture.sample, pad_to (new atoms enter with a=0, evaluations unchanged).
 
-  \item \todo{the one we forgot. Candidates from adapt\_rho:
-    (a) periodic/toroidal inputs: exact wrapped RBF (image sum or Poisson dual series,
-        chosen per atom) and RKHS/L2 inner products on the circle;
-    (b) principled surrogate: REML trend, scale integrated out under Jeffreys
-        $\Rightarrow$ Student-$t$ predictive with $n-1$ dof, a stable log-EI for the
-        Student-$t$, and known heteroscedastic noise;
-    (c) closed-form $L^2$ on a bounded box (erf-truncated atom products);
-    (d) batch (q) LogEI over functions.}
+  \item \textbf{Bounded and periodic input domains.}
+  Each input dimension is either a bounded interval $[lo,hi]$ or a circle of
+  period $hi-lo$. On bounded dimensions the RBF RKHS of the box is isometric to
+  the one on $\R$ (Steinwart, Hush \& Scovel 2006), so ambient inner products
+  are exact; the $L^2$ inner product keeps only the mass of each atom product
+  inside the box (closed form via $\operatorname{erf}$). On periodic dimensions
+  atoms are wrapped RBFs, evaluated exactly to machine precision by either the
+  nearest images (narrow atoms) or the Poisson-dual Fourier series (wide atoms),
+  and both the RKHS and $L^2$ inner products are taken on the circle. The
+  function-space prior and lengthscale ranges scale with the box half-width.
+  % code: rkhs.log_rbf (periodic path), rkhs.inner (box mass / wraps), x_range.
+  % Other new pieces we can mention in the method section rather than as headline
+  % contributions: REML trend + Student-t predictive with stable log-EI, known
+  % heteroscedastic noise, batch qLogEI over functions.
 \end{enumerate}
 
 \section{Background}
@@ -89,7 +95,7 @@ and $\prod_j\ell_{0j}^{1/2}\langle\cdot,\cdot\rangle_{\Hs_{\ell_0}}\to(2\pi)^{-d
 \subsection{Surrogate and acquisition}
 
 \section{Experiments}
-\todo{ridge/projection functionals; ablations: fixed vs adaptive $\ell$ (run.py --fixed\_l),
+\todo{ridge/projection functionals; periodic targets (gym policies with wrapping dims); ablations: fixed vs adaptive $\ell$ (run.py --fixed\_l),
 RKHS vs L2 distance, $\ell_0$ sweep showing convergence to L2, prior vs LHS probes}
 
 \section{Discussion}
