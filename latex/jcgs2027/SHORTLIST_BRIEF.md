@@ -1,7 +1,5 @@
 # Benchmark shortlist
 
-Full details: `SHORTLIST.md`.
-
 ## Mathematics
 1. **Erdős minimum overlap.** ✓ Split {1..2n} into two equal halves so that the largest overlap between one half and a shift of the other is as small as possible. In continuous form the decision is a step function on [0,2]. Open since 1955, and a current target for AI record-chasing. [Wikipedia](https://en.wikipedia.org/wiki/Minimum_overlap_problem)
 2. **Reinhardt problem.** ✓ Among centrally symmetric convex shapes, find the one whose densest lattice packing is worst. The conjecture (1934) says the smoothed octagon (0.9024). The decision is the boundary curvature, a periodic function. [Wikipedia](https://en.wikipedia.org/wiki/Smoothed_octagon)
