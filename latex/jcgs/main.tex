@@ -1,0 +1,225 @@
+% Target: Journal of Computational and Graphical Statistics (JCGS).
+% Layout follows the official template (template/template.tex, from
+% https://files.taylorandfrancis.com/ucgs-template.zip) and the author instructions
+% (GUIDELINES.md): 12pt article, 1.8 body spacing (template: "DON'T change the
+% spacing!"), 3-6 keywords not in the title, ~8000 words / ~35 pages total INCLUDING
+% appendices, references, tables and figures. Submit the .bbl too.
+% Code: branch adapt_rho (src/bofus/{rkhs,gp,acquisition}.py).
+\documentclass[12pt]{article}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{graphicx,xcolor}
+\usepackage{booktabs}
+\usepackage[]{natbib}
+\bibliographystyle{agsm}
+\usepackage[colorlinks,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+\usepackage{cleveref}
+
+\addtolength{\oddsidemargin}{-.5in}%
+\addtolength{\evensidemargin}{-.1in}%
+\addtolength{\textwidth}{1in}%
+\addtolength{\textheight}{1.7in}%
+\addtolength{\topmargin}{-1in}
+
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\Hs}{\mathcal{H}}
+\newcommand{\R}{\mathbb{R}}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+
+% 1 = with author details and acknowledgments, 0 = anonymized (template convention).
+% JCGS is single-anonymous by default; double-anonymous is opt-in.
+\newcommand{\anon}{1}
+
+\begin{document}
+
+\def\spacingset#1{\renewcommand{\baselinestretch}{#1}\small\normalsize}\spacingset{1}
+
+\if1\anon
+{
+  \title{\bf \todo{title}}
+  \author{\todo{authors and affiliations}\thanks{\todo{acknowledgements, funding}}}
+  \maketitle
+} \fi
+
+\if0\anon
+{
+  \bigskip\bigskip\bigskip
+  \begin{center}
+    {\LARGE\bf \todo{title}}
+  \end{center}
+  \medskip
+} \fi
+
+\bigskip
+\begin{abstract}
+\todo{at most 200 words (ASA style guide)}
+\end{abstract}
+
+\noindent%
+{\it Keywords:} Bayesian optimization; Functional data; Gaussian processes; Reproducing kernel Hilbert spaces \todo{3--6, alphabetical, none appearing in the title}
+\vfill
+
+\newpage
+\spacingset{1.8} % DON'T change the spacing! (template)
+
+\section{Introduction}
+
+% Baseline = our NeurIPS 2026 paper (tag neurips-2026-camera-ready): candidates are
+% sparse sums sum_i a_i k(., x_i) in the RKHS of ONE fixed RBF lengthscale, picked
+% per benchmark from a grid {0.4, 0.2, 0.1, 0.05} (App. "RKHS Kernel Scale"). The
+% lengthscale was the main hyperparameter we had to tune, and it is task specific.
+
+Our contributions are:
+\begin{enumerate}
+  \item \textbf{Per-atom lengthscales via an ambient RKHS.}
+  Candidates are RBF mixtures $u=\sum_{i=1}^m a_i\,\phi(\cdot-x_i;\ell_i)$ with a
+  (per-dimension) lengthscale for every atom, optimized jointly with locations and
+  amplitudes. Mixtures of different lengthscales do not live in a common RKHS of a
+  single atom kernel, so the surrogate compares them in an \emph{ambient} RKHS
+  $\Hs_{\ell_0}$, which contains every atom with $\ell_i>\ell_0/2$
+  (closed-form inner product by deconvolution, $v_i=\ell_i-\ell_0/2$).
+  This removes the per-task lengthscale grid search of prior work.
+  % code: rkhs.inner(l0=...), run.py sets l0 = l_min so every atom is admissible.
+
+  \item \textbf{The small-ambient-lengthscale limit is a scaled $L^2$ metric.}
+  $\ell_0^{d/2}\langle f,g\rangle_{\Hs_{\ell_0}}\to(2\pi)^{-d/2}\langle f,g\rangle_{L^2(\R^d)}$
+  as $\ell_0\to0$ (\cref{prop:l2limit}). Since the GP fits a scale $\rho$ on the
+  distance, the constant is absorbed and the surrogate family converges to the
+  $L^2$-distance GP: the ambient RKHS interpolates between the classical RKHS
+  metric ($\ell_0=\ell$) and $L^2$.
+  \todo{the limit is $L^2(\R^d)$, while our L2 branch is $L^2$ on the box; say which
+  one we claim and whether the box truncation matters empirically}
+
+  \item \textbf{A principled prior over the function space.}
+  Initial designs and acquisition probes are drawn from a prior over mixtures:
+  log-normal lengthscales whose median is solved so the $m$ atoms cover the box,
+  $(m+1)\,\mathbb{E}[\phi^2]=c$, and amplitudes scaled so the box-averaged
+  $\operatorname{Var}u(x)=1$ independently of $m$ and $d$. This replaces Sobol/LHS
+  designs in parameter space, whose implied function distribution changes with $m$
+  and $d$.
+  % code: RBFMixture.sample, pad_to (new atoms enter with a=0, evaluations unchanged).
+
+  \item \textbf{Bounded and periodic input domains.}
+  Each input dimension is either a bounded interval $[lo,hi]$ or a circle of
+  period $hi-lo$. On bounded dimensions the RBF RKHS of the box is isometric to
+  the one on $\R$ (Steinwart, Hush \& Scovel 2006), so ambient inner products
+  are exact; the $L^2$ inner product keeps only the mass of each atom product
+  inside the box (closed form via $\operatorname{erf}$). On periodic dimensions
+  atoms are wrapped RBFs, evaluated exactly to machine precision by either the
+  nearest images (narrow atoms) or the Poisson-dual Fourier series (wide atoms),
+  and both the RKHS and $L^2$ inner products are taken on the circle. The
+  function-space prior and lengthscale ranges scale with the box half-width.
+  % code: rkhs.log_rbf (periodic path), rkhs.inner (box mass / wraps), x_range.
+  % Other new pieces we can mention in the method section rather than as headline
+  % contributions: REML trend + Student-t predictive with stable log-EI, known
+  % heteroscedastic noise, batch qLogEI over functions.
+\end{enumerate}
+
+\section{Background}
+\label{sec:background}
+\todo{GP regression and EI; FBO problem statement; sparse RKHS candidates (our NeurIPS
+paper: must be cited, and the cover letter must say what is new relative to it
+and whether it is copyrighted); RBF RKHS
+facts: nesting in the lengthscale, restriction to a box is an isometry
+\citep{steinwart2006explicit}.}
+
+\section{Related work}
+\label{sec:related}
+\todo{functional BO (Vien, Shilton, Kundu, Vellanki, ours); fixed-basis + high-dim BO
+(SAASBO, TuRBO, dimension-scaled vanilla BO); kernels on distributions / MMD; nonstationary
+and multi-scale kernels; kernel matching pursuit.}
+
+\section{Methodology}
+\label{sec:method}
+\subsection{Adaptive-lengthscale RBF mixtures}
+\subsection{Ambient RKHS geometry}
+\begin{proposition}[Ambient inner product]\label{prop:ambient}
+For RBF atoms with squared lengthscales $\ell_1,\ell_2>\ell_0/2$,
+\[
+\langle\phi(\cdot-x_1;\ell_1),\phi(\cdot-x_2;\ell_2)\rangle_{\Hs_{\ell_0}}
+=\prod_{j=1}^d\sqrt{\tfrac{\ell_{1j}\ell_{2j}}{\ell_{0j}(v_{1j}+v_{2j})}}
+\exp\!\Big(-\tfrac{(x_{1j}-x_{2j})^2}{2(v_{1j}+v_{2j})}\Big),
+\quad v_{ij}=\ell_{ij}-\tfrac{\ell_{0j}}{2},
+\]
+and atoms with $\ell_{ij}\le\ell_{0j}/2$ lie outside $\Hs_{\ell_0}$.
+\end{proposition}
+\begin{proposition}[$L^2$ limit]\label{prop:l2limit}
+$\prod_j\ell_{0j}^{1/2}\langle f,g\rangle_{\Hs_{\ell_0}}\to(2\pi)^{-d/2}\langle f,g\rangle_{L^2(\R^d)}$ as $\ell_0\to0$.
+\end{proposition}
+\begin{corollary}
+The GP surrogate with a fitted distance scale $\rho$ converges to the $L^2$-distance GP.
+\end{corollary}
+\todo{proofs to the appendix; settle $L^2(\R^d)$ vs $L^2$(box)}
+
+\subsection{Bounded and periodic domains}
+\todo{box-truncated $L^2$ (erf); wrapped RBF via images / Poisson dual, error bounds
+$\exp(-2\pi^2(T+\frac12)^2/s)$ and $\exp(-(T+1)^2 s/2)$; inner products on the circle}
+
+\subsection{A prior over the function space}
+\todo{coverage equation $(m+1)\mathbb{E}[\phi^2]=c$, unit box-averaged variance, growing $m$
+with zero-amplitude atoms}
+
+\subsection{Surrogate model}
+\todo{Matern profile on the ambient distance with per-output $\rho$; REML trend, scale
+integrated out under Jeffreys $\Rightarrow$ Student-$t$ with $n-1$ dof; MAP with log-normal
+priors on $(\rho,g)$; known heteroscedastic noise. JCGS readers will value this, so give it
+real space.}
+
+\subsection{Acquisition and its optimization}
+\todo{stable Student-$t$ log EI; batch qLogEI; prior-plus-incumbent probes, Boltzmann
+selection, multistart L-BFGS-B over $(\log\ell,x,a)$; why no natural gradient now}
+
+\section{Computational considerations}
+\label{sec:computation}
+\todo{cost per acquisition $O(n^2 m^2 d)$ for distances; log-space kernel products;
+periodic series only on wrapping dims; float64 requirement; doubling-$m$ schedule; wall
+clock vs baselines}
+
+\section{Simulation studies}
+\label{sec:simulations}
+\todo{ridge/projection functionals over the vlse suite. Ablations: fixed vs adaptive $\ell$
+(\texttt{--fixed\_l} over the old grid); RKHS vs $L^2$ distance and an $\ell_0$ sweep
+showing convergence; function-space prior vs LHS across $m,d$; periodic vs non-wrapping
+model on periodic targets.}
+
+\section{Applications}
+\label{sec:applications}
+\todo{gymnasium control: open-loop and closed-loop linear policies, closed loop with wrapping
+angle inputs (pendulums, Swimmer, Ant). Show learned policies graphically.}
+
+\section{Discussion}
+\label{sec:discussion}
+
+\section*{Acknowledgments}
+\todo{}
+
+\section*{Funding}
+\todo{grants, or state that no funding was obtained}
+
+\section{Disclosure statement}
+The authors report there are no competing interests to declare. \todo{confirm}
+
+\section{Data availability statement}
+\todo{benchmarks are generated by the released code; results archive URL}
+
+\section*{Declaration of generative AI use}
+\todo{required: state whether and how generative AI was used in the research and in
+preparing the manuscript (we have used Claude Code for code and drafting)}
+
+\bigskip
+\begin{center}
+{\large\bf SUPPLEMENTARY MATERIAL}
+\end{center}
+\begin{description}
+\item[Code:] \todo{bofus package and scripts to reproduce every table and figure; code
+and data supplements are expected by the journal; results archive.}
+\item[Online supplement:] \todo{proofs, extra ablations, hyperparameters, timings. In-paper
+appendices count toward the ~35-page budget, so most of this goes here.}
+\end{description}
+
+\bibliographystyle{agsm}
+\bibliography{references}
+
+\end{document}
