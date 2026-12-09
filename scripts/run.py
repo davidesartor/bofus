@@ -43,6 +43,7 @@ def run(
     a_range: tuple[Scalar, Scalar] = (jnp.asarray(-3.0), jnp.asarray(3.0)),
     distance: str = "rkhs",
     atoms_per_dim: float = 1.0,
+    prune_rho: float | None = None,
     save_path: str | None = None,
     checkpoint_every: int = 8,
     resume: tuple[rkhs.RBFMixture, Float[Array, "n o p"], Float[Array, "n"]]
@@ -51,6 +52,7 @@ def run(
 ) -> tuple[rkhs.RBFMixture["p d"], Float[Array, "n o p"], Float[Array, "n"]]:
     """Sequential EI loop over amplitude vectors on a shared pool of frozen atoms.
     The pool starts as the atoms of the initial design and gains pool_atoms per step.
+    With prune_rho each candidate drops atoms within that share of its EI gain (BONSAI).
     Resume continues from a checkpointed (atoms, A, ys) as if never interrupted.
     """
     key, key_init = jr.split(jr.key(seed))
@@ -130,7 +132,13 @@ def run(
             n_atoms=n_atoms,
         )
         alpha_batch = acquisition.optimize_expected_improvement(
-            key_acq, surrogate, active, a_range, m, batch_size=batch_size
+            key_acq,
+            surrogate,
+            active,
+            a_range,
+            m,
+            batch_size=batch_size,
+            prune_rho=prune_rho,
         )
 
         # Evaluate and store each candidate, truncating the batch at the budget
@@ -239,6 +247,12 @@ if __name__ == "__main__":
         default=4,
         help="atoms added to the shared pool after each acquisition",
     )
+    parser.add_argument(
+        "--prune_rho",
+        type=float,
+        default=None,
+        help="drop atoms from each candidate within this share of its EI gain (BONSAI)",
+    )
     parser.add_argument("--verbose", action="store_true")
     parser.add_argument("--results_dir", default="results/tbd")
     args = parser.parse_args()
@@ -248,6 +262,8 @@ if __name__ == "__main__":
     method = f"ours_{args.distance}_pool{args.pool_atoms}"
     if args.atoms_per_dim > 0:
         method += f"_rho{args.atoms_per_dim:g}"
+    if args.prune_rho is not None:
+        method += f"_prune{args.prune_rho:g}"
     suite = suite_of(args.target_fn)
     save_dir = f"{args.results_dir}/{suite}/{args.target_fn}/{method}/{args.profile}"
     os.makedirs(save_dir, exist_ok=True)
@@ -277,6 +293,7 @@ if __name__ == "__main__":
         batch_size=args.batch_size,
         distance=args.distance,
         atoms_per_dim=args.atoms_per_dim,
+        prune_rho=args.prune_rho,
         save_path=save_path,
         resume=resume,
         verbose=args.verbose,

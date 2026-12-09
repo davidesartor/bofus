@@ -9,6 +9,7 @@ from bofus.acquisition import (
     log_expected_improvement,
     log_student_t_expected_improvement,
     optimize_expected_improvement,
+    prune_atoms,
     propose_atoms,
     q_log_expected_improvement,
     upper_confidence_bound,
@@ -127,6 +128,35 @@ def test_optimize_with_periodic_inputs_and_fitted_weight():
         jr.key(2), surrogate, active, A_RANGE, m=2, n_probes=64
     )
     assert bool(jnp.isfinite(surrogate.predict_joint(best)[0]).all())
+
+
+def test_prune_drops_the_cheapest_atoms_within_budget():
+    # acquisition lost per atom is its weight: a gain of 10 at rho 0.25 drops the 0.5 and 1 atoms
+    weight = jnp.array([0.5, 4.0, 1.0, 3.0, 0.0])
+    alpha = jnp.array([[[1.0, 1.0, 1.0, 1.0, 0.0]]])
+    acquisition = lambda a: jnp.sum(weight * (a[0, 0] != 0)) + 10.0
+    pruned = prune_atoms(acquisition, alpha, baseline=jnp.array(8.5), rho=0.25)
+    assert pruned[0, 0].tolist() == [0.0, 1.0, 0.0, 1.0, 0.0]
+
+
+def test_prune_keeps_everything_without_gain_over_the_baseline():
+    alpha = jnp.ones((1, 1, 3))
+    acquisition = lambda a: jnp.sum(a)
+    pruned = prune_atoms(acquisition, alpha, baseline=jnp.array(5.0), rho=1.0)
+    assert bool((pruned == alpha).all())
+
+
+@pytest.mark.parametrize("batch_size", [1, 2])
+def test_optimize_with_pruning_returns_a_sparser_valid_candidate(batch_size):
+    active, surrogate = make_surrogate()
+    kw = dict(m=2, batch_size=batch_size, n_probes=64)
+    dense = optimize_expected_improvement(jr.key(3), surrogate, active, A_RANGE, **kw)
+    sparse = optimize_expected_improvement(
+        jr.key(3), surrogate, active, A_RANGE, prune_rho=0.5, **kw
+    )
+    assert bool(jnp.isfinite(surrogate.predict_joint(sparse)[0]).all())
+    assert bool(((sparse == dense) | (sparse == 0.0)).all())
+    assert int((sparse != 0).sum()) <= int((dense != 0).sum())
 
 
 def test_proposed_atoms_come_from_the_prior_box():

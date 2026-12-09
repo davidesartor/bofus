@@ -1,3 +1,5 @@
+from typing import Callable, Optional
+
 from jaxtyping import Array, Bool, Float, Int, Key, Scalar
 
 import jax
@@ -6,6 +8,7 @@ import jax.scipy as jsp
 import jax.random as jr
 import equinox as eqx
 import vlse.optim
+from einops import rearrange, repeat
 from jax.scipy.linalg import cho_solve, cholesky
 
 from . import rkhs, gp, utils
@@ -169,9 +172,11 @@ def optimize_expected_improvement(
     n_best: int = 4,
     sigma_around_best: float = 1e-2,
     eta: float = 2.0,
+    prune_rho: Optional[float] = None,
 ) -> Float[Array, "q o p"]:
     """Maximize batch EI over the amplitudes on the active pool atoms, probes then L-BFGS-B.
     Probes move about m atoms per output, from zero or from one of the n_best observations.
+    With prune_rho, the maximizer then drops atoms as in prune_atoms.
     """
     _, o, p = surrogate.A.shape
     dtype = surrogate.y.dtype
@@ -241,7 +246,49 @@ def optimize_expected_improvement(
     # return the batch with the best Monte Carlo EI
     all_dead = ~jnp.any(jnp.isfinite(results.f))
     results = eqx.error_if(results, all_dead, "all restarts ended with non finite loss")
-    return results.x[jnp.nanargmin(results.f)] * active
+    alpha = results.x[jnp.nanargmin(results.f)] * active
+    if prune_rho is None:
+        return alpha
+
+    # baseline: the best acquisition among the observations, each repeated over the batch
+    acquisition = lambda alpha: -loss(alpha)
+    observed = lambda a: acquisition(repeat(a, "o p -> q o p", q=batch_size))
+    baseline = jax.lax.map(observed, surrogate.A, batch_size=probe_chunk)
+    baseline = jnp.where(mask, baseline, -jnp.inf).max()
+    return prune_atoms(acquisition, alpha, baseline, prune_rho)
+
+
+def prune_atoms(
+    acquisition: Callable[[Float[Array, "q o p"]], Scalar],
+    alpha: Float[Array, "q o p"],
+    baseline: Scalar,
+    rho: float,
+) -> Float[Array, "q o p"]:
+    """Zero atoms while the acquisition lost stays within rho times its gain over the baseline.
+    BONSAI (Daulton et al. 2026, arXiv:2602.07144) with atoms as coordinates and a = 0 as default,
+    greedy in the order of the single-atom losses rather than re-ranked after each drop.
+    """
+    q, o, p = alpha.shape
+    acquisition_best = acquisition(alpha)
+    budget = rho * jnp.maximum(acquisition_best - baseline, 0.0)
+    used = rearrange(jnp.any(alpha != 0, axis=1), "q p -> (q p)")
+    lost = lambda keep: acquisition_best - acquisition(
+        alpha * rearrange(keep, "(q p) -> q 1 p", q=q)
+    )
+
+    # acquisition lost by zeroing each used atom on its own
+    drop_one = lambda k: lost(used.at[k].set(False))
+    single_loss = jax.lax.map(drop_one, jnp.arange(q * p), batch_size=32)
+    single_loss = jnp.where(used, single_loss, jnp.inf)
+
+    # cheapest first, keeping a drop only if the joint loss stays within budget
+    def try_drop(keep: Bool[Array, "qp"], k: Int[Array, ""]):
+        trial = keep.at[k].set(False)
+        accept = jnp.isfinite(single_loss[k]) & (lost(trial) <= budget)
+        return jnp.where(accept, trial, keep), None
+
+    keep, _ = jax.lax.scan(try_drop, used, jnp.argsort(single_loss))
+    return alpha * rearrange(keep, "(q p) -> q 1 p", q=q)
 
 
 @eqx.filter_jit
