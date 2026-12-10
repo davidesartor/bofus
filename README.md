@@ -45,10 +45,10 @@ uv run scripts/run.py --target_fn gramacylee_ridge --profile matern52 --seed 0 -
 Targets are `<profile>_ridge` and `<profile>_projection` over the `jaxvlse` profiles (`gramacylee`, `ackley`, `hartmann`, `rosenbrock`, `michalewicz`), and the gymnasium env ids (e.g. `Hopper-v5`) for the closed-loop control tasks.
 `--pool_atoms` sets the atoms added per acquisition, `--atoms_per_dim` the atoms of the fitted input weight (0: box weight), and `--m` how many atoms per output a search probe moves.
 
-Results go to `results/tbd/{suite}/{target_fn}/{method}/{profile}/seed_{seed}_m_{m}.npz`, with suite one of `ridges`, `projections`, `openloop`, `closedloop` (override with `--results_dir`).
+Results go to `papers/tbd/results/{suite}/{target_fn}/{method}/{profile}/seed_{seed}_m_{m}.npz`, with suite one of `ridges`, `projections`, `openloop`, `closedloop` (override with `--results_dir`).
 
 ```bash
-uv run scripts/dashboard.py --results_dir results/neurips  # writes <results_dir>/dashboard.html
+uv run scripts/dashboard.py --results_dir papers/tbd/results/sweep  # writes <results_dir>/dashboard.html
 ```
 
 ## Tests

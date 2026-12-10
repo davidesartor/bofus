@@ -254,7 +254,7 @@ if __name__ == "__main__":
         help="drop atoms from each candidate within this share of its EI gain (BONSAI)",
     )
     parser.add_argument("--verbose", action="store_true")
-    parser.add_argument("--results_dir", default="results/tbd")
+    parser.add_argument("--results_dir", default="papers/tbd/results")
     args = parser.parse_args()
     target_fn = target_fns[args.target_fn]()
     profile = profiles_options[args.profile]

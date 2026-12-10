@@ -13,7 +13,7 @@ JOBS=${JOBS:-10}
 DISTANCES=${DISTANCES:-rkhs l2}
 PACK=${PACK:-1}  # runs sharing one slurm task (and gpu)
 MEM=${MEM:-$((PACK > 8 ? 2 * PACK : 16))G}  # per task
-RESULTS_DIR=${RESULTS_DIR:-results/tbd/sweep}
+RESULTS_DIR=${RESULTS_DIR:-papers/tbd/results/sweep}
 RUN_ARGS=${RUN_ARGS:-}  # extra run.py flags, e.g. RUN_ARGS=--pool_atoms=8
 TAG=${RUN_ARGS//[ -]/}
 

@@ -6,7 +6,7 @@ import sys
 
 import numpy as np
 
-root = sys.argv[1] if len(sys.argv) > 1 else "results/prune_compare"
+root = sys.argv[1] if len(sys.argv) > 1 else "papers/tbd/results/prune_compare"
 initial = 4
 
 rows = {}

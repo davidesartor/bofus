@@ -785,7 +785,7 @@ else { renderTabs(); el("detail").innerHTML = el("conv").innerHTML = `<div class
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--results_dir", default="results/tbd/sweep")
+    parser.add_argument("--results_dir", default="papers/tbd/results/sweep")
     parser.add_argument(
         "--out", default=None, help="defaults to <results_dir>/dashboard.html"
     )

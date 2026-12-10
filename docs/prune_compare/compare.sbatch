@@ -16,5 +16,5 @@ echo "args: $args"
 .venv/bin/python --version
 # run.py resumes from its checkpoint after a preemption requeue
 .venv/bin/python scripts/run.py $args --profile matern52 --m 8 --initial_acquisitions 4 \
-    --budget 64 --results_dir results/prune_compare --verbose
+    --budget 64 --results_dir papers/tbd/results/prune_compare --verbose
 date
