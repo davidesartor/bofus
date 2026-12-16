@@ -34,6 +34,10 @@ notebooks = [
 [tool.uv]
 default-groups = ["test", "notebooks"]
 
+# papers/<name>: one folder per paper, each with its own dependencies
+[tool.uv.workspace]
+members = ["papers/*"]
+
 [tool.uv.sources]
 torch = { index = "pytorch-cpu" }
 

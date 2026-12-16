@@ -1,0 +1,32 @@
+[project]
+name = "jcgs2027"
+version = "0.1.0"
+description = "Benchmark, experiments and paper: ALGA for functional Bayesian optimization (JCGS 2027)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "alga-fbo",
+    "gymnasium[mujoco]>=1.2.3",
+    "matplotlib>=3.10.8",
+    "moviepy>=2.2.1",
+    "pandas>=3.0.2",
+    "pyarrow>=25.0.0",
+    "statsmodels>=0.14.6",
+    "tqdm>=4.67.3",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+alga-fbo = { workspace = true }
+
+[tool.pytest.ini_options]
+# benchmark/, experiments/ and tests/ are not installed: import them from this folder
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]

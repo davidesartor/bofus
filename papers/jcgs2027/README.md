@@ -1,0 +1,41 @@
+# JCGS 2027: functional Bayesian optimization with ALGA
+
+Benchmark harness, baselines and every run and figure of the JCGS 2027 paper. The method is the
+`alga` library at the repository root; this folder is a uv workspace member that uses it.
+Run every command below from this folder.
+
+## Layout
+
+```
+├── benchmark/        # The harness: targets/, methods/ (ours and random search), oracle, run, sweep, summarize
+├── experiments/      # figures.py: curves and LaTeX tables from summarize's parquet
+└── tests/            # Harness tests; helpers.py and ridge.py (a cheap test target)
+```
+
+## Installation
+
+```bash
+# Requires Python 3.12+ and uv (https://docs.astral.sh/uv/getting-started/installation/)
+uv sync
+```
+
+## Running
+
+```bash
+uv run python -m benchmark.run --method ours --target Pendulum-v1 --seed 0 --budget 64
+METHODS="ours" SEEDS=20 benchmark/sweep.sh         # SLURM=1 for an array job
+uv run python -m benchmark.summarize                # results/{traces,runs}.parquet
+uv run python -m experiments.figures                # results/figures
+```
+
+Runs resume and extend (`BUDGET=64` first, `BUDGET=256` later).
+
+## Tests
+
+```bash
+uv run pytest
+```
+
+## License
+
+MIT, see [LICENSE](LICENSE).
