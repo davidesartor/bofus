@@ -7,9 +7,9 @@ Run every command below from this folder.
 ## Layout
 
 ```
-├── benchmark/        # The harness: targets/, methods/ (ours and random search), oracle, run, sweep, summarize
+├── benchmark/        # The harness: targets/, methods/ (ours, random search and the baselines), oracle, run, sweep, summarize
 ├── experiments/      # figures.py: curves and LaTeX tables from summarize's parquet
-└── tests/            # Harness tests; helpers.py and ridge.py (a cheap test target)
+└── tests/            # Harness and baseline tests; helpers.py and ridge.py (a cheap test target)
 ```
 
 ## Installation

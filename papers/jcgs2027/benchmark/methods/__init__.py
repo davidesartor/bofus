@@ -1,4 +1,4 @@
-"""Every method: METHODS maps a name to run(seed, oracle).
+"""Every method, ours and baselines: METHODS maps a name to run(seed, oracle).
 
 One name = one method = one results folder, so names must be unique and stable. Variants are
 functools.partial of a method's run with fixed hyperparameters. One module or subpackage per
@@ -10,6 +10,7 @@ from functools import partial
 from typing import Callable
 
 from . import ours, random
+from .baselines import cmaes, ffbo, kundu, shilton, vien
 
 METHODS: dict[str, Callable] = {
     # ours: free atoms in the ambient RKHS, our prior (the free_rkhs cell of the 2x2 design)
@@ -24,6 +25,12 @@ METHODS: dict[str, Callable] = {
     "fixed_ard": partial(ours.run, representation="fixed", geometry="ard"),
     "fixed_rkhs": partial(ours.run, representation="fixed", geometry="rkhs"),
     "free_ard": partial(ours.run, representation="free", geometry="ard"),
+    # baselines
+    "vien": vien.run,
+    "shilton": shilton.run,
+    "kundu_rand": kundu.run_rand,
+    "ffbo": ffbo.run,
+    "cmaes": cmaes.run,
     # references: random search with each sampler (sampling study, part B)
     "random_prior": random.run_prior,
     "random_uniform": random.run_uniform,

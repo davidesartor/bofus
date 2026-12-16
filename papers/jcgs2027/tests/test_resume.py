@@ -35,10 +35,11 @@ def spend(name, budget, history=None):
     return oracle, target.calls
 
 
-EXACT = ["ours", "ours_l2", "fixed_ard", "random_prior", "random_uniform", "random_gp"]
+# Ax draws its own randomness, so a resumed kundu run only keeps the replayed prefix
+EXACT = ["ours", "ours_l2", "fixed_ard", "vien", "shilton", "ffbo", "cmaes", "random_prior", "random_uniform", "random_gp"]
 
 
-@pytest.mark.parametrize("name", EXACT)
+@pytest.mark.parametrize("name", EXACT + ["kundu_rand"])
 def test_extended_run_matches_an_uninterrupted_one(name):
     short, _ = spend(name, SHORT)
     state = pickle.loads(pickle.dumps(short.state()))  # as saved by benchmark/run.py
