@@ -24,7 +24,6 @@ seed_report.html
 time_report.html
 
 # Ignore jax compilation cache
-.jaxcache/
 
 # Ignore profiling scratch
 profiles/*_out/

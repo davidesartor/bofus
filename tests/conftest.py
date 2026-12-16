@@ -1,5 +1,5 @@
-"""Run the test suite in float64, as the experiments do."""
+"""Run the test suite in float64."""
 
-import jax
+import torch
 
-jax.config.update("jax_enable_x64", True)
+torch.set_default_dtype(torch.float64)
