@@ -7,8 +7,9 @@ Run every command below from this folder.
 ## Layout
 
 ```
-├── benchmark/        # The harness: targets/, methods/ (ours, random search and the baselines), oracle, run, sweep, summarize
-├── experiments/      # figures.py: curves and LaTeX tables from summarize's parquet
+├── benchmark/        # The harness (see benchmark/README.md): targets/, methods/ (ours, random search and the baselines), oracle, run, sweep, summarize
+├── experiments/      # The paper: launch.sh (every run), figures.py, the prior and L2-limit studies
+├── latex/            # The paper, its notes (EXPERIMENTS.md) and figures
 └── tests/            # Harness and baseline tests; helpers.py and ridge.py (a cheap test target)
 ```
 
@@ -24,11 +25,14 @@ uv sync
 ```bash
 uv run python -m benchmark.run --method ours --target Pendulum-v1 --seed 0 --budget 64
 METHODS="ours" SEEDS=20 benchmark/sweep.sh         # SLURM=1 for an array job
+BUDGET=64 PILOT=1 experiments/launch.sh            # every run of the paper on Slurm, see the script
 uv run python -m benchmark.summarize                # results/{traces,runs}.parquet
 uv run python -m experiments.figures                # results/figures
 ```
 
-Runs resume and extend (`BUDGET=64` first, `BUDGET=256` later).
+Runs resume and extend (`BUDGET=64` first, `BUDGET=256` later). What each run records, and the
+harness in general: [benchmark/README.md](benchmark/README.md). Which run answers which question:
+[latex/EXPERIMENTS.md](latex/EXPERIMENTS.md).
 
 ## Tests
 
