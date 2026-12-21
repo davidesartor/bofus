@@ -1,0 +1,763 @@
+% Online supplement of main.tex (JCGS). Does not count toward the ~35-page budget.
+% Build main.tex and supplement.tex once each, then again: they read each other's labels (xr-hyper).
+\documentclass[12pt]{article}
+
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[T1]{fontenc}
+\IfFileExists{lmodern.sty}{\usepackage{lmodern}}{}
+\usepackage{graphicx,xcolor}
+\usepackage{booktabs}
+\usepackage[]{natbib}
+\bibliographystyle{agsm}
+\usepackage{xr-hyper}
+\usepackage[colorlinks,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+\usepackage[capitalise]{cleveref}
+\externaldocument[M-]{main}
+
+\addtolength{\oddsidemargin}{-.5in}%
+\addtolength{\evensidemargin}{-.1in}%
+\addtolength{\textwidth}{1in}%
+\addtolength{\textheight}{1.7in}%
+\addtolength{\topmargin}{-1in}
+
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\Hs}{\mathcal{H}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\DeclareMathOperator{\Var}{Var}
+% references to the paper
+\newcommand{\mref}[2]{#1~\ref{M-#2} of the paper}
+
+\renewcommand{\thesection}{S\arabic{section}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\theequation}{S\arabic{equation}}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bf Supplement to ``Bayesian Optimization over Function Spaces with Adaptive-Lengthscale RBF
+Mixtures''}
+\end{center}
+\bigskip
+
+\noindent \Cref{app:l2study} checks the $L^2$ limit numerically, \cref{app:sampler} studies the sampler,
+\cref{app:problems} specifies the benchmark problems, \cref{app:design} the experimental design and the
+harness, \cref{app:baselines} the baselines and \cref{app:timing} the cost of a step.
+\todo{this supplement collects the former appendices B--D of the paper. Sections S4--S5 are working notes:
+tighten them.}
+
+\section{Numerical check of the \texorpdfstring{$L^2$}{L2} limit}
+\label{app:l2study}
+\todo{numbers and \cref{fig:l2limit} predate the current sampler and $m=16$; rerun the study
+(\texttt{l2\_limit.py}) and update.}
+We draw 32 mixtures per dimension $d\in\{1,2,3\}$ from the prior (squared lengthscales at least
+$10^{-2}$) and compare the rescaled squared ambient distances with $L^2$ distances, for $\ell_0$ from
+$10^{-1}$ to $10^{-7}$. Against $L^2(\R^d)$ the relative error decreases linearly in $\ell_0$, to
+$5\times10^{-6}$ at $\ell_0=10^{-7}$ (\cref{fig:l2limit}, left), as \mref{Proposition}{prop:l2limit} predicts.
+Against $L^2$ on the box it levels off at the mass outside the box: a median gap of 3\% for $d=1$,
+46\% for $d=2$ and 120\% for $d=3$, because the prior's atoms are wide in high dimension. The
+posterior mean and standard deviation of the surrogate, fitted to a smooth functional of 48 mixtures
+and evaluated at 64 others, converge at the same rate (right), as \mref{Corollary}{cor:surrogate} states.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/l2_limit.pdf}
+\caption{Left: relative error of the rescaled squared ambient distance against $L^2(\R^d)$ (solid) and
+against $L^2$ on the box (dashed). Right: largest difference of the surrogate's posterior mean and
+standard deviation between the ambient and the $L^2(\R^d)$ geometries.}
+\label{fig:l2limit}
+\end{figure}
+
+\section{Studies of the sampler}
+\label{app:sampler}
+Unless stated, the numbers of this section are for the paper's $m=16$ atoms on $[-1,1]^d$. Every draw
+comes from the released package (\texttt{experiments/studies.py}), and the closed forms are evaluated by
+quadrature over $\pi$ (\texttt{experiments/sampler\_study.py}).
+
+\paragraph{Covariance.} On a circle ($d=1$), 4096 draws of the package have variance 1.006, and their
+correlation is within 0.008 of the target $\E_\pi[k_\lambda]$ at every lag (\cref{fig:samplercheck},
+left). With amplitudes whose variance
+does not depend on the width, wide atoms carry more of the variance and the lengthscale law is tilted by
+$e(\ell)\propto\prod_j\lambda_j^{1/2}$: the correlation along the diagonal at distance 1 is 0.43 instead of
+0.20 at $d=1$, 0.33 instead of 0.23 at $d=3$ and 0.53 instead of 0.51 at $d=8$ (middle). On an interval,
+with centers
+in the box and the amplitude variance of a circle, the variance falls to 0.50 at the walls and its box
+mean is 0.93; with the in-box energy of \mref{Section}{sec:prior} the box mean is 1, with 0.54 at the walls
+and 1.08 in the middle; centers spilling $2\sqrt\ell$ past the walls give 0.998 at the walls and 1.000
+inside, at the cost of atoms centered outside the search box, and are not used (right). The variance of
+20\,000 draws of the package is within 0.02 of both closed forms at every point of the interval.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/samplercheck.pdf}
+\caption{Three checks of the covariance of the prior, $m=16$. Left: correlation of 4096 draws of the
+package on a circle (dots) and the target $\E_\pi[k_\lambda]$ (gray). Middle: closed-form correlation
+along the diagonal of a torus, with the amplitude variance $1/(m\,e(\ell))$ of the prior (solid) and
+with one amplitude law for all widths (dashed). Right: variance of 20\,000 draws on an interval, with
+centers in the box as in the prior (blue) and with centers up to $2\sqrt\ell$ outside it (orange); the
+closed forms are in gray.}
+\label{fig:samplercheck}
+\end{figure}
+
+\paragraph{Uniform parameters.} The sampler replaces draws that are uniform in the parameter box, the
+choice of an optimizer that knows only the box. \Cref{tab:uniform} compares the two laws on the box, from
+2000 draws of each at 256 points, with distances in units where the box is $[-1,1]^d$.
+Under uniform parameters the variance is $16/3$ whatever $m$ and $d$ (\mref{Section}{sec:prior}), the
+tails get heavier with $d$, and the correlation falls to $e^{-1/2}$ within 0.18 to 0.29 for every $m$
+from 4 to 64 and every $d$ in the table, so
+the draws do not get smoother when the problem has more inputs. For $m=4$ the excess kurtosis is 2.7 at
+$d=1$ and 20 at $d=2$; for $m=64$ it is 0.2 and 1.4. Under the prior the variance is one, and the
+correlation length grows with $d$ and falls with $m$ (from 0.54 at $m=4$ to 0.09 at $m=64$ for $d=1$),
+as the coverage floor does. The excess kurtosis of the prior is larger here than in the next paragraph
+because the table pools the points of a box, where the variance depends on $x$, and a mixture of
+variances has heavy tails. \mref{Figure}{fig:draws} shows draws of both laws.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Draws with uniform parameters and draws of the prior, $m=16$: variance and excess kurtosis of
+$u(x)$ pooled over the box, and the lag along one axis at which the correlation falls to $e^{-1/2}$,
+which is $\sqrt\lambda$ for $k_\lambda$. The largest kurtoses are rough: they are fourth moments of
+heavy-tailed draws.}
+\label{tab:uniform}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+& \multicolumn{3}{c}{Uniform parameters} & \multicolumn{3}{c}{Prior} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+$d$ & variance & kurtosis & length & variance & kurtosis & length \\
+\midrule
+1 & 5.44 & 0.6 & 0.19 & 1.00 & 0.21 & 0.23 \\
+2 & 5.33 & 5.5 & 0.22 & 0.98 & 0.69 & 0.52 \\
+3 & 5.16 & 28 & 0.26 & 0.99 & 1.35 & 0.71 \\
+5 & 5.47 & 670 & 0.25 & 1.03 & 2.68 & 0.87 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Non-Gaussianity.} Given $\lambda$, $\E u(x)^4=3\sigma^4\E[S^2]$ with $S=\sum_i\psi_i^2$,
+$\psi_i=\phi(x-c_i;\ell)$ and $\sigma^2$ the amplitude variance, so the excess kurtosis of $u(x)$ is
+$3\Var(S)/(\E S)^2$. With independent centers this is the formula of \mref{Section}{sec:prior}. With
+Latin hypercube centers two atoms never share a stratum, and on a product of circles
+\[
+\frac{\E[S^2]}{(\E S)^2}=\frac1m\prod_{j=1}^d\frac{\overline{\psi_j^4}}{\big(\overline{\psi_j^2}\big)^2}
++\frac{m-1}{m}\prod_{j=1}^d\frac{\sum_{s\ne t}q_{js}q_{jt}}{m(m-1)\big(\overline{\psi_j^2}\big)^2},
+\]
+where the bars are averages over a uniform center and $q_{js}$ is the average of $\psi_j^2$ over the centers
+in stratum $s$ of dimension $j$; with independent centers the second product is one.
+\Cref{fig:gaussianity} (left) evaluates both expressions at $d=1$. With independent centers the excess
+kurtosis at the coverage floor is 2.81, the
+narrow-atom value $3(1-1/m)$. Latin hypercube centers reduce it to 1.84 at $d=2$ and, at $d=1$, to 1.50
+at the edge of a stratum and 0.43 at its middle. They reduce it by more above coverage, since atoms wider
+than a stratum make $S$ nearly constant; below coverage a draw is a row of separate bumps (middle).
+Because $\Var u(x)=1$
+for every $\lambda$, the excess kurtosis under $\pi$ is the average of the conditional one. With independent
+centers it is 0.86, 0.75, 0.69 and 0.41 at $d=1$, 2, 3 and 8; with Latin hypercube centers it is 0.32, 0.34
+and 0.19 at $d=2$, 3 and 8, and at $d=1$ between 0.08 at the middle of a stratum and 0.21 at its edge.
+From 40\,000 draws of the package on products of circles the estimates are 0.88, 0.72 and 0.67 with
+independent centers and 0.16, 0.33 and 0.34 with Latin hypercube centers, at $d=1$, 2 and 3 (right).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/gaussianity.pdf}
+\caption{Departure of the prior from a Gaussian process, $m=16$ atoms on products of circles. Left:
+exact excess kurtosis of $u(x)$ at $d=1$ against the coverage $c=mv$ when all atoms share one
+$\lambda$, with independent and with Latin hypercube centers; the dotted line is the approximation
+$(3/m)(1/v-1)$ for independent centers and narrow atoms. Middle: one draw at each of three coverages,
+with its centers as ticks. Right: excess kurtosis under the default hyperprior, closed forms (bars)
+and 40\,000 draws of the package (dots); at $d=1$ with Latin hypercube centers it depends on the
+position in a stratum, and the band gives its range.}
+\label{fig:gaussianity}
+\end{figure}
+
+\paragraph{Wider atoms do not help the optimizer.} Wider atoms give smoother draws, so one could
+draw atoms wider than the target, $\ell=\kappa\lambda/2$ with $\kappa>1$, to start the
+acquisition optimizer in smoother basins. We test this on a proxy for the acquisition step, with $m=16$
+atoms and $d\in\{1,2,3\}$. The 32 target functions per dimension are sample paths of the Gaussian
+process with covariance $k_\lambda$, with each $\lambda_j$ log-uniform between a quarter of the
+coverage floor and the squared half-width of the box, so that some targets are rougher than 16 atoms can
+follow. A sampler gives 64 raw draws, and L-BFGS-B, capped at 300 iterations, minimizes the relative
+$L^2$ error to the target over centers, lengthscales and amplitudes from the best three. The samplers
+are uniform parameters and the prior with $\kappa\in\{0.5,1,2,4\}$, on the same targets and with
+common random numbers. \Cref{fig:reach} gives medians and quartiles over the targets. The best raw draw
+of the prior ($\kappa=1$) has a relative error of 0.65, 0.81 and 0.97 at $d=1$, 2 and 3, and that of
+uniform parameters 1.16, 1.51 and 1.80: a uniform draw has five times the variance of the targets, and
+its best member is worse than the zero function. After descent the medians are 0.0014, 0.019 and 0.16
+for the prior and 0.0016, 0.033 and 0.23 for uniform parameters. Widening does not help: $\kappa=2$
+ends at 0.0015, 0.033 and 0.16 and $\kappa=4$ at 0.0027, 0.040 and 0.19, while $\kappa=0.5$ ends at
+0.0011, 0.016 and 0.14. All these differences are small next to the spread over targets (quartiles of
+0.010 and 0.087 at $d=2$ for $\kappa=1$), and the descents are capped, so the study measures
+progress in a fixed budget and not the best reachable error.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/reach.pdf}
+\caption{Relative $L^2$ error to a target function of the best of 64 raw draws (light) and after
+L-BFGS-B from the best three (dark), for uniform parameters (orange) and for the prior with atoms
+widened by $\kappa$ (blue): medians and quartiles over 32 targets, $m=16$.}
+\label{fig:reach}
+\end{figure}
+
+\paragraph{Open choices.} The hyperprior is log-uniform on $[\lambda_{\min},(W/2)^2]$. The
+dimension-scaled log-normal of \citet{hvarfner2024vanilla} is implemented as an alternative and has not
+been compared with it. \todo{decide whether to run that comparison.} Inside BO, four planned variants
+halve and double the coverage constant and use uniform parameters for the initial design only or for
+the raw samples only (\cref{app:design}). \todo{planned, not run.}
+
+\section{Benchmark problems}
+\label{app:problems}
+
+\paragraph{Synthetic functionals.} Two families, each built from a test function $h$ on $[-1,1]^d$
+rescaled to have minimum zero, one test function for each input dimension from one to five:
+Gramacy--Lee \citep[$d=1$;][]{gramacy2012cases}, Ackley \citep[$d=2$;][]{ackley1987connectionist},
+Hartmann \citep[$d=3$;][]{dixon1978global}, Rosenbrock \citep[$d=4$;][]{rosenbrock1960automatic} and
+Michalewicz \citep[$d=5$;][]{michalewicz1992genetic}, in the forms of \citet{surjanovic2013virtual}.
+The \emph{ridge} functional is $J(u)=h(z(u))$ with
+$z_i(u)=\mathrm{sigmoid}\big(b_i+\int_{\mathcal X}w_i(x)\tanh u(x)\,dx\big)$, mapped to the domain of $h$,
+for $i=1,\dots,d$: the $w_i$ are random band-limited cosine weights (frequencies with $|n|_1\le4$) of unit
+$L^2$ norm, the $b_i$ are uniform on $[-1,1]$, and the integral is a quadrature on a tensor grid of about
+4096 points. The \emph{projection} functional is $J(u)=\|\tanh u-\tilde h\|_{L^2(\mathcal X)}$, with
+$\tilde h$ the test function rescaled to $[-1,1]$. Both have minimum 0, which gives ten functionals.
+
+\paragraph{Problems from mathematics, physics, engineering and computer science.} The twelve problems of
+\mref{Table}{tab:disciplines}. \todo{not implemented yet. For each of them: the functional, the map from
+$u:[-1,1]^d\to\R^k$ to a feasible object, the quadrature, the source of $J^\star$ and its recomputation.
+The shortlist with these details ships with the code (\texttt{src/targets/SHORTLIST.md}).}
+
+\paragraph{Control tasks.} As in \mref{Section}{sec:applications}. In closed loop each observation is
+rescaled linearly from a fixed range to $[-1,1]$ and clipped; in open loop the input is the time
+step, rescaled to $[-1,1]$ over the episode. The outputs of the mixture pass through $\tanh$ and are
+rescaled to the action range. The ranges are:
+\begin{itemize}
+\item Pendulum: angle $\pm\pi$ (periodic), angular velocity $\pm8$.
+\item Swimmer: heading $\pm\pi$ (periodic, wrapped), the two joint angles $\pm1.75$, the two linear
+velocities $\pm5$, the angular velocity of the heading $\pm5$ and of the joints $\pm10$.
+\item Ant: torso height $[0.25,2]$, the four quaternion entries $\pm1$, hip angles $\pm0.7$, ankle
+angles $[0.35,1.4]$ or $[-1.4,-0.35]$ (their joint limits), horizontal velocities $\pm10$, vertical
+velocity $\pm6$, torso angular velocities $\pm15$ and joint velocities $\pm20$. Contact forces are not
+observed.
+\end{itemize}
+No other input is periodic, and none is in open loop. The objective is minus the mean reward per step
+of one episode from a fixed initial state.
+
+\section{Experimental design and evaluation harness}
+\label{app:design}
+
+\paragraph{One sweep.} Every claim of \mref{Section}{sec:applications} is read off one grid of methods, tasks and
+seeds, with 20 seeds, a budget of 256 evaluations and an initial design of 8 for the BO methods. The
+ablations are methods in the same grid, not separate studies. All BO variants of ALGA run the same loop:
+off-the-shelf BoTorch \citep{balandat2020botorch} (a \texttt{SingleTaskGP} with MAP fit, LogEI
+\citep{ament2023unexpected}, raw samples, restarts, then L-BFGS-B). A variant differs only in its
+\emph{representation} (a fixed basis, where the amplitudes of fixed atoms are searched, or free atoms,
+where each atom has its own lengthscale, center and amplitude), its \emph{geometry} (ARD on the parameter
+vector, or the function-space distance in the ambient RKHS or in $L^2$ on the box) and its \emph{sampler}
+(our function-space prior, or uniform parameters, for the initial design and the raw samples). The extra
+modeling of earlier versions (REML with Student-$t$ errors, Monte Carlo qLogEI, a doubling schedule for
+$m$) is out of this paper.
+
+\paragraph{What each method answers.}
+\begin{itemize}
+\item ALGA (free atoms, $L^2$ on the box, our prior) is the main method.
+\item The one-change ablations isolate the contributions one switch at a time: a single shared
+lengthscale, the coverage lengthscale of \mref{Section}{sec:prior} (the method of \citet{sartor2026sparse}); the ambient RKHS
+geometry at $\ell_0=\ell_{\min}$; the uniform-parameter sampler; periodic inputs treated as bounded
+(periodic tasks only); and no
+zero function, the idle action, in the initial design (control tasks). Every method built on ALGA prunes
+each suggestion's amplitudes BONSAI-style with $\rho=0.2$ \citep{daulton2026bonsai} and takes half of
+its raw candidates around the best points; one ablation keeps all the amplitudes and one draws every
+raw candidate from the sampler.
+\item The ablation over the number of atoms runs ALGA with $m=4$, 8 and 32 next to the default 16, on
+the ten synthetic functionals and on Pendulum and Swimmer in closed loop. It asks how much the one value
+of $m$ used for all problems matters, and whether more atoms pay for the larger search space within the
+budget. \todo{planned, not run.}
+\item The $2\times2$ design crosses representation with geometry (function space or ARD). Besides ALGA
+(free atoms, $L^2$ on the box) and its RKHS variant it has fixed atoms with ARD, which is the BoTorch
+baseline, fixed atoms with the ambient RKHS, and free atoms with ARD, and so separates
+what the representation contributes from what the geometry contributes.
+\item The kernel-family ablation keeps the distance and changes the kernel applied to it: ALGA
+with a Mat\'ern-3/2 and with a squared-exponential kernel in place of the Mat\'ern-5/2, and the
+BoTorch baseline with the squared-exponential kernel, which is the one BoTorch uses by default. The
+first two ask whether the assumed smoothness of the objective matters, and the third whether the
+comparison with BoTorch depends on our giving it the Mat\'ern-5/2. \todo{planned, not run.}
+\item The baselines (\cref{app:baselines}) are the competitors at their published defaults.
+\item Random search with each sampler (prior, uniform parameters, GP sample paths) asks whether the prior
+is a good way to explore function space, with no surrogate involved. The GP sample paths are sums of
+512 random Fourier features of a Mat\'ern-5/2 kernel, with a lengthscale log-uniform between 0.05 and 1
+box widths for each draw. The baselines' own initial designs
+need no extra runs: they are the first evaluations of their traces (our prior for Vien et al., GP draws
+for Shilton et al., draws from $\rho$ for Kundu and Wycoff, the spanning design of Huang et al., the first
+population for CMA-ES).
+\item A further study asks the same question inside BO, on three tasks: the coverage constant of the prior
+(halved and doubled), and the prior against uniform parameters separately for the initial design and for
+the acquisition's raw samples and reference set.
+\end{itemize}
+
+\paragraph{Dropped.} Oracle lengthscale grids (replaced by the shared-lengthscale ablation); the
+active-subspace-operator variant of \citet{kundu2026active}, which spends most of the budget on
+finite-difference gradients and is therefore not black box; an IPOP restart variant of CMA-ES, which
+duplicates CMA-ES at these budgets; a separate BoTorch implementation of the fixed-basis baseline, since the
+fixed-basis ARD cell is plain BoTorch (ARD kernel, uniform raw candidates, no pruning) and runs in the
+same loop as ALGA, so timings compare; batch acquisition ($q>1$); and a sweep over the
+initial lengthscale.
+
+\paragraph{Tasks.} The ten synthetic functionals and the three control tasks of
+\mref{Section}{sec:applications}, each control task in closed and in open loop, which makes 16 targets.
+The synthetic functionals have optimum 0. The control tasks have no
+known optimum, so results are reported as the best-so-far value normalized per target. The twelve problems
+from mathematics, physics, engineering and computer science (\cref{app:problems}) have known optima and
+are not implemented yet. \todo{update once they run.}
+
+\paragraph{The oracle.} Every method, ours and the baselines, runs through the same harness, so budgets,
+timings and results are recorded identically. A method sees an oracle and nothing else: the input
+dimension $d$, the output dimension $k$, which inputs are periodic, the budget and the size of the
+initial design, but not the optimum. The inputs of every task live in $[-1,1]^d$. Calling the oracle on a
+candidate evaluates it, and records its value, the evaluation time and the candidate; it raises an error
+once the budget is spent, which ends the run. A method may also attach diagnostics to an evaluation (for
+ALGA: the LogEI at the suggestion, how many restarts moved, the GP lengthscales, mean and noise, and
+the times of the fit and of the acquisition). Candidates built from RBF atoms use the prior of \mref{Section}{sec:prior} and, for
+the fixed basis, $m$ atoms at scrambled Sobol centers with the lengthscale that gives the prior's
+coverage and zero amplitudes, both on the box and with the periodic dimensions of the task.
+
+\paragraph{Results format.} Each run stores, per evaluation, the value, the time spent inside the task
+and the wall time since the run started; its status (complete, partial while checkpointing, failed), the
+budget, the initial design size, the method with its fixed settings, the task, the seed and the optimum
+(missing when unknown); every candidate, when candidates are RBF mixtures of one shape; the best
+candidate; the per-suggestion diagnostics above; and one record per launch (first evaluation, host, CPU,
+code version, package versions, scheduler job, peak memory). The last lets timings leave out resumed
+evaluations and group by node type.
+
+\paragraph{Resume.} Runs resume and extend. A live run checkpoints every minute and continues from its
+last checkpoint, or from its end when the budget is raised. Replaying the method from scratch would cost as
+much as the run, since the method's own overhead dominates, so ALGA and its variants retell the saved
+evaluations to the optimizer and continue as an uninterrupted run would; there is no exact replay of the
+random state. Baselines with hidden state (Huang et al., Kundu and Wycoff, Shilton et al., Vien et al.,
+CMA-ES, random search) restart from scratch. Completed runs are skipped and failed runs start over. The
+run records are the files themselves rather than an experiment tracker, which would hit rate limits with
+many concurrent jobs and may have no network on compute nodes.
+
+\paragraph{Compute.} \todo{planned, not run.
+Recount methods and targets once the problem list is final.} All runs of the paper use one core and 8\,GB per task. With 20 seeds, the sweep is the main
+comparison (8 methods on 16 targets, 2560 runs), the ablations and the other cells of the $2\times2$
+design (8 methods on the six control targets, 960 runs), the kernel-family ablation (3 methods on
+the same targets, 360 runs), the ablations without the zero function and without the points around
+the best (2 methods on the six control targets, 240 runs), the ablation over the number of atoms (3
+methods on 12 targets, 720 runs), periodicity ignored on the two periodic targets (40 runs) and the
+sampler study (4 methods on three targets, 240 runs), 5120 runs in all. Adding the
+zero function to every baseline's design, the converse of the no-zero ablation, is optional and not
+scheduled. Timings across methods are comparable only when taken on one node type. Commands and scripts
+are in the released code. \todo{release URL.}
+
+\section{Baselines}
+\label{app:baselines}
+
+This section documents how each baseline was run: its protocol, its settings and where we depart from the
+original method. All baselines are reimplemented from the papers, except CMA-ES; none of the authors'
+repositories carries a license, so none of their code is reused, and where a paper leaves a setting open we
+follow the authors' scripts where available. A baseline gets the same oracle as our method, so it sees
+the same budget; those that have an initial design of their own use the size of the harness. The baselines
+that search over a fixed basis share the basis of ALGA's fixed-basis variants for a given seed. Where a
+baseline has an amplitude box, it is the amplitude bound $b=s/\sqrt{m\,e(\ell)}$ of ALGA's own amplitude
+box for $m$ atoms of energy $e(\ell)$ and $s$ prior standard deviations, not a hand-picked constant.
+
+\subsection{Vien et al.\ (BFO)}
+\label{app:vien}
+\citet{vien2018bayesian} optimize in the RKHS $\Hs_k$ of the RBF kernel $k(x,x')=\exp(-|x-x'|^2/(2\ell_1))$.
+There is no official code and the supplement with the functional gradients of PI and EI was not
+available; the gradients here follow from the main text and the chain rule.
+
+\paragraph{Protocol (Algorithm 2 of the paper).} A candidate is $h=\sum_i\alpha_i k(z_i,\cdot)$; with $k>1$
+outputs each has its own component and the domain is the product space, with $|h|^2=\sum_c|h_c|^2$. Every
+evaluated candidate is a mixture of $m$ atoms with the squared lengthscale $\ell_1$. The surrogate is a GP
+over $\Hs_k$ with the functional RBF kernel $K(h,g)=s^2\exp(-|h-g|_{\Hs}^2/(2\ell_2))$, whose distances
+are computed exactly from the expansions; its hyperparameters are fit by maximizing the marginal
+likelihood after every evaluation. The acquisition is EI (the default) or iGP-UCB. It is maximized by
+functional gradient ascent, $h\leftarrow h+a_l(\mathrm{D}u|_h-\lambda h)$. Since the gradient of
+$K(h_t,h)$ is $K(h_t-h)/\ell_2$, the iterates stay in the span of the centers of the random start and of
+all evaluated functions, so only the coefficients move, and $\mathrm{D}u|_h=\sum_t(\partial u/\partial
+d_t)(2h-2h_t)$ with $d_t=|h_t-h|^2$ is exact, with $\partial u/\partial d_t$ by automatic differentiation
+of the scalar acquisition. The search is a multistart from random functions, and the best iterate over all
+restarts and steps wins. It is then sparsified by kernel matching pursuit with back-fitting
+\citep{vincent2002kernel} in the RKHS norm: greedily pick the $m$ centers whose atom has the
+largest $|r(z)|$ against the residual $r$, and reproject onto them. The sparse function is evaluated and
+stored.
+
+\begin{table}[ht]
+\centering
+\caption{Settings of the method of Vien et al.}
+\label{tab:vien}
+\small
+\begin{tabular}{@{}p{3.6cm}p{5.2cm}p{5.2cm}@{}}
+\toprule
+Setting & Value & Source \\
+\midrule
+acquisition & EI & among the best in the paper's tables; iGP-UCB also available \\
+centers after pursuit $m$ & 16 & ours, as random search with our prior (paper: 2, 3, 16) \\
+RKHS bandwidth $\ell_1$ & coverage lengthscale of $m$ atoms & ours (paper: true bandwidth or median trick) \\
+GP kernel $K$ & RBF on the RKHS distance & paper \\
+$\ell_2$, $s^2$, noise $g$ & marginal likelihood, 4 L-BFGS-B starts in a log box & $\ell_2$ from paper; rest ours \\
+box for $\ell_2$, $s^2$, $g$ & $[10^{-2},10^2]\times$ median squared distance, $[0.05,20]$, $[10^{-6},1]$ & ours, on standardized $y$ \\
+centers of the random start & 32 & paper: ``large enough'' \\
+coefficients of the start & $N(0,(m+1)/32)$ & ours \todo{scale of the earlier prior; revisit} \\
+restarts, gradient steps & 8, 100 & unspecified in paper \\
+step size & $0.5\sqrt{\ell_2}/(|g|_{\Hs}\sqrt{l+1})$ & ours, see below \\
+norm multiplier $\lambda$ & 0.01 & unspecified in paper \\
+iGP-UCB $\nu,\delta$ & 1, 0.1 & $\nu$ from paper; $\delta$ unspecified \\
+initial design & $n_{\mathrm{init}}$ functions & see below \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Deviations and choices.}
+\begin{itemize}
+\item \emph{Step size.} The paper only says that $\alpha_l$ is a step size. We normalize the functional
+gradient in the RKHS norm and step by a decaying fraction of the GP's lengthscale over functions, which
+makes the search invariant to the scale of the acquisition.
+\item \emph{LogEI.} For EI we ascend $\log\mathrm{EI}$, in the stable form of \citet{ament2023unexpected},
+instead of EI. With normalized steps the ascent direction is the same wherever EI does not underflow. The
+$\lambda$ penalty is applied to $\log\mathrm{EI}$.
+\item \emph{Sign of $\lambda$.} Eq.\ (4) writes $+\lambda h$. For the norm bound $|h|\le C$ to act as a
+constraint the multiplier must penalize the norm, so we ascend $u(h)-\tfrac{\lambda}{2}|h|^2$ with
+$\lambda\ge0$.
+\item \emph{Initial design.} Centers and amplitudes from our function prior, but each atom's lengthscale
+is replaced by the fixed bandwidth $\ell_1$, so that the initial functions lie in $\Hs_k$ and have exact
+RKHS distances. The paper does not describe its initial design.
+\item \emph{GP.} Zero prior mean on standardized $y$, a fitted signal variance and noise nugget, and the
+incumbent of EI is the best observed value. Non-finite observations are masked out of the GP.
+\item \emph{Several outputs.} One component function per output in the product RKHS; the paper treats
+only scalar functions.
+\item \emph{Periodicity} is ignored in the RKHS geometry (a Euclidean RBF kernel). Candidates still wrap
+on periodic dimensions when evaluated.
+\item \emph{Restart selection} is as in the paper: the best restart is chosen by the acquisition of the
+dense iterate and only then sparsified, so the evaluated function's acquisition can be lower. We keep the
+best iterate along each path, not only the last.
+\item \emph{Amplitude box.} In the paper the coefficients are unconstrained apart from the $\lambda$
+penalty, and we keep that: they can leave the amplitude range of the prior.
+\end{itemize}
+The paper leaves $\alpha_l$, $\lambda$, the number of restarts, the number of start centers and of
+gradient steps open. ``Sparsify to $d$ centers'' is ambiguous (the experiments use 2, 3 and 16), and the
+norm in which pursuit approximates $h$ is not stated; we use the RKHS norm, which needs no data points. The
+iGP-UCB $\beta_t$ uses the domain dimension, which is infinite here, so we use the input dimension of the
+candidates.
+
+\subsection{Shilton et al.\ (S$^3$-BFO)}
+\label{app:shilton}
+\citet{shilton2020sequential} search a sequence of low-dimensional subspaces of function space. The
+reference implementation is C++ and its sources are all rights reserved with no script for the paper's
+experiments, so we reimplement from the paper (Algorithm 2 and the supplementary sections on caching and on
+the experimental procedure) and consult the C++ only to settle details the paper leaves open.
+
+\paragraph{Protocol.}
+\begin{enumerate}
+\item Fix a set $C$ of $N$ points in the box (the paper's grid). Every function is stored by its values on
+$C$ and by the coefficients $\alpha$ of its kriging extension $g(x)=\kappa(x,C)\alpha$, so every candidate
+is a mixture with $N$ atoms per output, all with the same lengthscale.
+\item The initial design are $n_{\mathrm{init}}$ draws $g\sim\mathrm{GP}(0,\kappa)$.
+\item Outer loop $s=0,1,\dots$ until the budget is spent. The origin $b_s$ is the best function so far; draw
+$h_s^0,\dots,h_s^{q-1}\sim\mathrm{GP}(0,\kappa)$ exactly on $C$ by a truncated Karhunen--Lo\`eve expansion of
+$K_{CC}$; then run $T$ steps of GP-UCB over $\lambda\in[-\lambda_{\max},\lambda_{\max}]^q$ on the subspace
+$U_s=b_s+\mathrm{span}(h_s)$, with a model fitted to all data so far.
+\item The model is $K(g,g')=s^2\exp(-|g-g'|_{L^2}^2/(2\gamma^2))$ plus noise, with the grid approximation of
+the $L^2$ norm. Its hyperparameters are fit by maximum likelihood at every step. Inside a subspace the
+squared distance is quadratic in $\lambda$ (the paper's Mahalanobis form), so it is evaluated in closed form.
+\item The acquisition is GP-UCB on $-y$, minimizing $\mu-\sqrt{\beta_t}\sigma$ with
+$\beta_t=2\log(t^{q/2+2}\pi^2/(3\delta))$ \citep{brochu2010tutorial}. The minimizer is found from
+1024 uniform samples of $\lambda$ and then L-BFGS-B from the best 8.
+\end{enumerate}
+For $k>1$ outputs each $h$ is a $k$-vector of independent GP draws, one $\lambda$ scales all components, and
+the $L^2$ distance sums over outputs.
+
+\begin{table}[ht]
+\centering
+\caption{Settings of the method of Shilton et al.}
+\label{tab:shilton}
+\small
+\begin{tabular}{@{}p{3.6cm}p{5.2cm}p{5.2cm}@{}}
+\toprule
+Setting & Value & Source \\
+\midrule
+subspace dimension & 1 & paper, supplement \\
+inner budget $T$ & 30 & paper, supplement \\
+number of subspaces & until the budget is spent & paper: 4 for about 125 evaluations; we fix $T$ \\
+initial design & $n_{\mathrm{init}}$ GP draws & paper: 5 \\
+lengthscale of $\kappa$ & 0.3 box widths (0.6 on $[-1,1]$) & paper, supplement \\
+variance of $\kappa$ & 1 & paper kernels have no amplitude \\
+model kernel & $L^2$-SE, ML lengthscale and nugget & paper \\
+acquisition & GP-UCB, $\nu=1$ & paper; Brochu et al.\ \\
+$\delta$ & 0.1 & default of the C++ code; the paper gives none \\
+$t$ in $\beta_t$ & inner iteration, from 1 & ours: each subspace is a fresh BO run in the code \\
+$\lambda_{\max}$ & 1 & ours; the paper has $\lambda\in\R^d$, which UCB cannot search \\
+points $N$ & at most 1024 & ours; paper: 100 in one dimension, which we keep \\
+Karhunen--Lo\`eve cutoff & $10^{-10}$ relative eigenvalue & ours; keeps $\alpha$ bounded \\
+GP fit & 2 L-BFGS-B starts, 50 iterations, $\gamma^2\in[10^{-3},10^3]\times$ mean pair distance, nugget $[10^{-6},1]$ & ours (compute) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Deviations.}
+\begin{itemize}
+\item \emph{Point set in higher dimensions.} The paper uses an even grid with $N=100$ in one dimension and
+inputs of dimension at most 3. We use a cell-center grid with $\min(100,\lfloor1024^{1/d}\rfloor)$ points
+per axis while the spacing is at most the lengthscale of $\kappa$, which holds for $d\le5$, and 1024
+scrambled Sobol points above (closed-loop gym tasks), the sampler every method uses. In high dimension
+these points are sparse relative to the lengthscale, so the draws are close to sums of isolated bumps and
+the grid $L^2$ norm is a crude approximation.
+\item \emph{Off-grid evaluation.} The paper only needs functions on its grid; the harness evaluates
+anywhere, so we extend by kriging, the GP posterior mean given the grid values, which is exact on $C$.
+\item \emph{Model mean.} A constant trend with the signal scale integrated out (REML), where the paper has a
+zero-mean GP with ML hyperparameters.
+\item \emph{Origin $b_0$.} Algorithm 2 sets $g^*_{[0]}=0$; we follow the supplement and take the best
+initial observation.
+\item \emph{Initial observations per subspace.} Algorithm 2 adds random observations to every subspace; we
+add none after the first, since the origin is observed and the model already conditions on the earlier data.
+\item \emph{Acquisition optimizer.} The reference uses DIRECT; we use random search followed by L-BFGS-B.
+\item \emph{$\beta_t$ exponent.} We use $t^{q/2+2}$ with real division; the C++ code may use integer
+division, which gives $t^2$ for $q=1$.
+\item \emph{Periodicity} is ignored by the model ($\kappa$ is a plain SE kernel on the box); candidates
+still wrap when evaluated.
+\item \emph{Noise.} The targets are deterministic; the nugget is still fitted, as in the paper.
+\end{itemize}
+
+\subsection{Kundu and Wycoff (random subspace)}
+\label{app:kundu}
+\citet{kundu2026active} reduce the functional to $g(c)=f(\sum_i c_iq_i)$ on a cube and run standard BO on it;
+we use the variant whose basis is $R$ random draws from $\rho$ (their Rand). Their code is based on
+finite-element spaces and adjoints, so it does not apply here and carries no license; this is a
+reimplementation from the paper's Bayesian-optimization section that follows their scripts where the paper is
+silent.
+
+\paragraph{Protocol.}
+\begin{enumerate}
+\item Draw a pool of $n_{\mathrm{pool}}$ functions from $\rho$ (free: no evaluation).
+\item The basis $q_1,\dots,q_R$ is $R$ pool functions chosen at random.
+\item The coordinates of every pool function are its $L^2$ projection on the basis; the box half-width is
+$1.5$ times the largest absolute coordinate over the pool.
+\item The initial design is the projections of $n_{\mathrm{init}}$ pool functions on the span of the basis.
+\item Then Ax \citep{olson2025ax} proposes one point at a time until the budget is spent, with its default
+generation strategy unchanged: the center point, Sobol points until there are five initialization trials
+(those already attached count), then BoTorch's \texttt{SingleTaskGP} with qLogNoisyEI. A non-finite value is fed to
+Ax as the worst finite value seen; the oracle still records the original.
+\end{enumerate}
+Candidates are mixtures of the $R$ basis functions' atoms concatenated. The space is
+$H=L^2([-1,1]^d)^k$, whose inner products are $L^2$ on the box up to a constant factor that cancels in
+every projection and normalization; for $k>1$ the inner products sum over components, and $\rho$ draws all
+components jointly.
+
+\begin{table}[ht]
+\centering
+\caption{Settings of the method of Kundu and Wycoff.}
+\label{tab:kundu}
+\small
+\begin{tabular}{@{}p{3.6cm}p{5.2cm}p{5.2cm}@{}}
+\toprule
+Setting & Value & Source \\
+\midrule
+basis size $R$ & 4 & paper picks $R$ per problem from the spectrum (2, 4, 10); no agnostic rule, so the middle value \\
+atoms $m$ per draw & 16 & $\rho$ is our prior, as random search with it; the paper's $\rho$ is problem specific \\
+pool size & 10000 & paper's code \\
+box scale & 1.5 & paper \\
+initial design & $n_{\mathrm{init}}$ & paper: 10 \\
+BO & Ax defaults & paper: Ax with expected improvement \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Deviations.}
+\begin{itemize}
+\item $\rho$ is our function-space prior, not the paper's problem-specific GPs.
+\item The paper's $g(c)=\sum_ic_iq_i/\ell$ on $[-1,1]^R$ is implemented as in their code, with bounds
+$[-1.5\max|c|,1.5\max|c|]$ on the raw coefficients, equivalent up to reparametrization.
+\item In the paper the basis and the initial design are drawn from the same set of samples, possibly
+overlapping; here both come from the free pool in the same way.
+\item \emph{Periodicity.} Inner products are taken on mixtures that carry the periodic dimensions, and
+candidates wrap when evaluated, but $\rho$ ignores periodicity.
+\item The Ax version of the authors is unknown; we use Ax 1.3.1. Their remark that Ax checks the zero
+function at initialization holds for its default strategy here too.
+\end{itemize}
+
+\subsection{Huang et al.\ (FFBO)}
+\label{app:ffbo}
+\citet{huang2026ffbo} build on a function-on-function GP
+\citep{huang2026function}.
+The authors' code is a set of R scripts, one per experiment, with no license, so we reimplement from the
+paper and follow the script of their first setting where the paper leaves a setting open (marked ``code''
+below).
+
+\paragraph{Algorithm.} Given $n$ observed input functions $u_i$ and values $y_i$:
+\begin{enumerate}
+\item \emph{Surrogate.} $K(u,u')=\sigma^2k_x(u,u')T_Y$, with $k_x$ the Mat\'ern-5/2 on the $L^2$ distance
+between input functions. For $p=k$ component functions there is one range per component,
+$r^2=\sum_j(\|u_j-u'_j\|_{L^2}^2+2\cdot10^{-5})/\psi_j^2$ and $k_x=(1+r+r^2/3)e^{-r}$ (the
+parametrization of the R package geoR; the $2\cdot10^{-5}$ is from the code). The $L^2$ inner product is
+the average over the box.
+\item \emph{Hyperparameters} $(\sigma^2,\lambda,\psi_1,\dots,\psi_k)$ maximize the marginal likelihood
+$\log|\Sigma|+g^\top\Sigma^{-1}g$ with $\Sigma=\sigma^2K_x+\lambda I$, re-estimated at every step from a warm
+start at the previous estimate (code). The prior mean is the sample mean of the observations.
+\item \emph{UCB} $\alpha(u)=\mu_g(u)+\sqrt{u_t\sigma_g^2(u)}$ with
+$\sigma_g^2=|\sigma^2(1-k^\top\Sigma_R^{-1}k)|+10^{-8}$ (code), weight $u_t=\beta_t/n^2$,
+$\beta_t=2\log(t^2\pi^2/3)\sqrt{\log(2/\delta)}$, $\delta=0.05$, $t$ the BO step (code).
+\item \emph{Functional gradient ascent.} Start from the incumbent minus the constant $0.01$ (code), so that
+the distance to the incumbent is not zero, and iterate $u\leftarrow u+\gamma_l\nabla_F\alpha(u)$ with the
+Fr\'echet derivative $\nabla_F\alpha(u)_j=\sum_i2\,\partial\alpha/\partial D_{ij}\,(u_j-u_{ij})$,
+$D_{ij}=\|u_j-u_{ij}\|^2$, and $\gamma_l=0.01/\sqrt l$ (code). It stops when
+$(\alpha_l-\alpha_{l-1})^2<10^{-8}$ or after 50 steps (code); the last iterate is evaluated. The
+derivative $\partial\alpha/\partial D$ is exact, by automatic differentiation.
+\end{enumerate}
+
+\paragraph{Representation.} The update adds a combination of $(u-u_i)$ to $u$, so every iterate stays in the span
+of the starting function and the observed inputs, which, starting from the incumbent, is the span of the
+initial design plus constants. The initial design is $n_{\mathrm{init}}$ draws from our RBF prior with $m$
+atoms each, so every candidate is exactly a mixture over the $n_{\mathrm{init}}m$ initial atoms plus a
+constant offset per output, stored as a coefficient array in $\R^{k\times(n_{\mathrm{init}}m+1)}$. $L^2$
+inner products come from a fixed scrambled Sobol quadrature on the box, in the role of the code's
+evaluation grid; periodic dimensions are respected because atoms are evaluated as periodic. The
+quadrature gives a Gram matrix $P_j$ per output of size $n_{\mathrm{init}}m+1$, distances are computed
+in coordinates $R_j\theta$ with $R_j^\top R_j=P_j$, and the Fr\'echet step is applied to $\theta$ directly.
+
+\paragraph{Scalar output.} Our objective has a single output point, so $Y=\R$. The operator-valued kernel
+acts as multiplication by $k_y(t_0,t_0)=1$, which holds for the exponential output kernel and any other
+choice, so $K=\sigma^2k_x$ is a scalar kernel; the output range is not identifiable and is dropped, and the
+eigen-truncation keeps one term. For the weighted operator scalarization the induced GP has kernel
+$w^2k_x$ and noise $\tau^2/w^2$, and the UCB scales by $w>0$, so its argmax does not depend on $w$ and we
+take $w=1$. We maximize $-y$ since the oracle minimizes. For $k>1$ a candidate is the paper's $p$-tuple of
+input functions with $p=k$ and one range $\psi_j$ per component.
+
+\begin{table}[ht]
+\centering
+\caption{Settings of the method of Huang et al.}
+\label{tab:ffbo}
+\small
+\begin{tabular}{@{}p{3.6cm}p{5.2cm}p{5.2cm}@{}}
+\toprule
+Setting & Value & Source \\
+\midrule
+atoms $m$ per initial function & 16 & harness default, as random search with our prior \\
+quadrature points & 1024 & ours; the code loads a grid \\
+$\delta$ & 0.05 & code; unspecified in paper \\
+step size $\gamma_l$ & $0.01/\sqrt l$ & code, settings 1--2 (paper text: $0.01/l$; setting 3: $0.003/\sqrt l$) \\
+gradient steps & 50 & code (100 in setting 3) \\
+stopping tolerance & $10^{-8}$ & code \\
+start shift & 0.01 & code \\
+likelihood restarts & 4 & ours \\
+box of $\sigma^2$ & $[10^{-3},30]$ & code \\
+box of $\psi$ & $[10^{-2},10]$ & code \\
+box of noise $\lambda$ & $[10^{-10},1]$ & code \\
+initial $\lambda,\sigma^2,\psi$ & $10^{-2},1,1$ & ours \\
+initial design, budget & harness & paper: 10 initial and 20 queries \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Deviations from the paper and code.}
+\begin{itemize}
+\item \emph{Initial design:} draws from our function prior; the paper draws random parametric functions
+per setting.
+\item \emph{Quadrature:} scrambled Sobol points instead of the code's grid. Every method draws its
+space-filling points with the same seeded sampler, which keeps seeding simple and rules out differences in
+random sampling as a source of mismatch.
+\item \emph{Search space:} the span of the initial design's atoms plus constants, which is exactly where
+the paper's iterates live given our initial functions. It replaces the code's sparsification step, which
+refits a smoothing spline on the grid after every step and is not in the paper. No smoothing is applied.
+\item \emph{Standardization:} $y$ is negated and standardized before every fit, so the code's boxes and
+the absolute step size mean the same thing across tasks; the code uses the raw scale. Non-finite values are
+replaced by the worst finite value.
+\item \emph{Likelihood optimizer:} the paper uses L-BFGS and the code DIRECT-L followed by BOBYQA warm
+starts. We run L-BFGS-B (autograd gradients) in the log box from the previous estimate plus uniform
+restarts, which replace DIRECT-L, with a nugget of $10^{-9}\sigma^2$ for numerical stability.
+\item \emph{Gradient:} exact by autodiff; the hand-derived expression in the code drops a $\sigma^2c$ factor
+in the variance term.
+\item \emph{$u_t$:} the paper's weight depends on unreported constants; we use the code's $\beta_t/n^2$.
+The ascent sign is the code's; the displayed $-\gamma\nabla$ in the paper is a typo for maximization.
+\item \emph{Periodicity} is respected in the quadrature, so distances are on the circle, but the kernel
+has no periodic structure.
+\end{itemize}
+
+\subsection{CMA-ES}
+\label{app:cmaes}
+A non-model-based reference. CMA-ES \citep{hansen2016cma,hansen2001completely}
+searches the $km$ coefficients $a$ of the shared fixed basis, with the candidate being the mixture with
+coefficients $a$ reshaped to $k\times m$, evaluated only through the oracle. We use the reference
+implementation pycma (version 4.6.0) as shipped.
+
+\begin{table}[ht]
+\centering
+\caption{Settings of CMA-ES.}
+\label{tab:cmaes}
+\small
+\begin{tabular}{@{}p{3.6cm}p{5.2cm}p{5.2cm}@{}}
+\toprule
+Setting & Value & Source \\
+\midrule
+dimension $n$ & $km$, with $m=16$ & shared fixed basis \\
+bounds & $[-b,b]$ per coefficient & amplitude bound $b$ of ALGA's amplitude box \\
+boundary handling & bound transformation (candidates always feasible) & pycma default \\
+population size & $4+\lfloor3\ln n\rfloor$ & pycma default (12 for $n=16$, 14 for $n=32$) \\
+other strategy parameters & defaults (active CMA, weights, learning rates, step size, termination) & pycma \\
+initial mean $x_0$ & uniform in $[-b,b]^n$ & Hansen's practical hints \\
+initial step size $\sigma_0$ & $0.25\cdot2b$ & pycma: about a quarter of the search width \\
+seed & fixed per run seed; $x_0$ from a generator spawned from it & deterministic per seed \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Budget.} There is no separate initial design: the size of the harness's initial design is
+ignored and every candidate, the first generation included, counts toward the budget. The ask and tell loop
+runs until the budget is spent, and a generation it interrupts is never told to CMA-ES. If the termination
+criteria of pycma trigger first, the method starts an independent restart with the same settings, a fresh
+uniform $x_0$ and the next seed, without increasing the population size, so that it never returns early;
+at these budgets this is not expected to happen.
+
+\section{Computation: optimizer settings and the size of the search}
+\label{app:timing}
+
+\todo{no timings are reported yet. Measure with the released PyTorch code at $m=16$, on one node type:
+the time of a step against $n$ for each task, split into GP fit, scoring of the raw candidates, restarts
+and pruning; and what the iteration cap costs in LogEI and saves in time.}
+
+\paragraph{Optimizer settings.} The loop calls BoTorch 0.18.1. \Cref{tab:settings} lists the settings of a
+step next to BoTorch's defaults, read from its source. BoTorch has no default for the number of restarts
+or of raw candidates: our 10 and 512 come from its tutorials, and Ax uses 20 and 1024. The variants of
+ALGA, and the fixed-basis ARD cell that serves as the BoTorch baseline, differ from the ALGA column
+only where \mref{Table}{tab:methods} says so.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Settings of one step. BoTorch's column gives the defaults of \texttt{optimize\_acqf} and of
+its initializer.}
+\label{tab:settings}
+\begin{tabular}{@{}p{0.27\textwidth}p{0.31\textwidth}p{0.34\textwidth}@{}}
+\toprule
+Setting & BoTorch 0.18.1 & ALGA \\
+\midrule
+GP fit & \texttt{fit\_gpytorch\_mll} & same, on the finite evaluations \\
+Acquisition & LogEI & LogEI; qLogEI when evaluations are pending \\
+Raw candidates & no default; Sobol points in the box & 512 draws of the sampler and 512 points around
+the best \\
+Points around the best & off; if on, around the best 5\% of the training points, with steps of fixed
+size in each parameter & on; around the best 5\%, with steps of 0.01 to 0.3 kernel lengthscales in the
+metric of the surrogate \\
+Restarts & no default & 10 \\
+Choice of the restarts & Boltzmann sampling, $\eta=2$ & Boltzmann sampling, $\eta=1$ \\
+L-BFGS-B iterations per restart & 2000 & 200 \\
+Pruning & none & BONSAI, $\rho=0.2$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Size of the search space.} The free representation has dimension $p=km(2d+1)$, which for
+$m=16$ is 48 for the Gramacy--Lee functionals and for Pendulum in open loop, 80 for the Ackley functionals
+and for Pendulum, 112, 144 and 176 for the Hartmann, Rosenbrock and Michalewicz functionals, 96 for
+Swimmer in open loop, 384 for Ant in open loop, 544 for Swimmer and 7040 for Ant.
+The fixed basis has $km$ amplitudes, at most 128. Neither BoTorch nor Ax changes its optimizer settings
+with the dimension.
+
+\paragraph{What a step computes.} One evaluation of LogEI compares a candidate with the $n$ evaluated
+functions, $nkm^2d$ atom pairs (\mref{Section}{sec:computation}), so the scoring of the raw candidates and
+every L-BFGS-B iteration grow linearly in $n$, and the iteration cap bounds the cost of a restart. A
+periodic dimension costs more than a bounded one, because each atom pair sums a wrapped series. The points
+around the best need one metric per incumbent, $p$ Hessian-vector products each. The GP fit works on cached
+distances and does not see $p$ under the function-space geometries.
+
+\bibliography{references}
+
+\end{document}
