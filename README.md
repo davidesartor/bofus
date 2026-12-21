@@ -1,26 +1,27 @@
 ## Overview
 
-Functional Bayesian Optimization (FBO) over sparse RKHS manifolds, following the NeurIPS 2026 paper *Bayesian Optimization on Function Spaces via Sparse RKHS Manifolds*.
-Candidates are RBF mixtures with per-atom lengthscales; a GP over functions scores them with Monte Carlo qLogEI, and the number of atoms grows in stages.
+**ALGA** (Adaptive-Lengthscale Gaussian Atoms): functional Bayesian optimization (FBO), extending sparse RKHS manifolds, following the NeurIPS 2026 paper *Bayesian Optimization on Function Spaces via Sparse RKHS Manifolds*.
+Candidates are RBF mixtures with per-atom lengthscales, drawn from a function-space prior and compared in L2 on the domain (or in an ambient RKHS), on bounded or periodic domains. The surrogate and acquisition are off-the-shelf BoTorch (SingleTaskGP, analytic LogEI, optimize_acqf), with a Matérn-5/2 kernel (Matérn-3/2 or RBF via `Method.kernel`) applied to the function-space distances.
 
-The code, baselines and sweep that reproduce the paper live at tag [`neurips-2026-camera-ready`](../../tree/neurips-2026-camera-ready).
+The code, baselines and sweep that reproduce the paper live at tag [`neurips-2026-camera-ready`](https://github.com/davidesartor/bofus/tree/neurips-2026-camera-ready).
 
 ## Repository Structure
 
 ```
 .
-├── scripts/
-│   ├── run.py           # Run a single experiment
-│   ├── sweep.sh         # Run all targets and seeds (local pool or SLURM)
-│   └── dashboard.py     # Build a standalone HTML dashboard from a results dir
-├── src/bofus/
-│   ├── kernels.py       # Kernel profiles of distance (RBF, Matérn)
-│   ├── rkhs.py          # RBF mixtures and distances between functions
-│   ├── gp.py            # GP over functions: fit and conditioning
-│   ├── acquisition.py   # qLogEI and its optimization
-│   └── utils.py         # Latin hypercube sampling, rescaling, timing
-├── src/targets/         # One file per problem class: ridge, projection, gymnasium
-└── tests/
+├── src/alga/            # The installable library
+│   ├── optimize.py       # alga.minimize and the ask/tell alga.Optimizer
+│   ├── methods.py        # Method specs: space, draw, geometry (OURS and its ablations)
+│   ├── spaces.py         # Parameter spaces of RBF mixtures, their draws, function-space features
+│   ├── sampling.py       # The matched RKHS sampler behind the function-space prior
+│   ├── rkhs.py           # RBF mixtures on a box, the function-space prior, RKHS / L2 distances
+│   ├── gp.py             # BoTorch's SingleTaskGP, optionally on function-space distances
+│   ├── acquisition.py    # Analytic LogEI maximized by BoTorch's optimize_acqf
+│   └── utils.py          # Sobol sampling, rescaling, dtype constants
+├── src/targets/         # Benchmark targets: ridges, projections, gymnasium control (the `targets` extra)
+├── tests/                # alga/ and targets/ tests
+└── papers/               # One folder per paper, each a uv workspace member with its own README
+    └── jcgs2027/         # Benchmark harness, baselines, every run and figure of the JCGS paper
 ```
 
 ## Installation
@@ -30,26 +31,55 @@ The code, baselines and sweep that reproduce the paper live at tag [`neurips-202
 uv sync
 ```
 
-To use the `bofus` library in another project (core dependencies only; `targets` and scripts are not shipped):
+`uv sync` also installs the `test` (pytest) and `notebooks` (ipykernel, einops, joblib) groups; the
+library itself needs neither.
+
+To use the `alga` library in another project:
 
 ```bash
-uv add "bofus @ git+https://github.com/davidesartor/BOFUS@adapt_rho"
+uv add alga-fbo  # or: pip install alga-fbo
 ```
 
-## Running
+Minimal use: minimize a functional of u: [0, 2π] → R, here the L2 distance to sin.
 
-```bash
-uv run scripts/run.py --target_fn gramacylee_ridge --profile matern52 --seed 0 --verbose
+```python
+import math
+import torch
+import alga
+
+torch.set_default_dtype(torch.float64)
+xs = torch.linspace(0.0, 2 * math.pi, 64)[:, None]
+
+def objective(u):  # u(x) evaluates the candidate at points x of shape (..., d), giving (..., k)
+    return float(torch.mean((u(xs)[:, 0] - torch.sin(xs[:, 0])) ** 2))
+
+result = alga.minimize(objective, d=1, k=1, budget=64, domain=alga.Domain(0.0, 2 * math.pi, (True,)))
+print(result.best_y)  # result.best_f is the best RBF mixture found
 ```
 
-Targets are `<profile>_ridge` and `<profile>_projection` over the `jaxvlse` profiles (`gramacylee`, `ackley`, `hartmann`, `rosenbrock`, `michalewicz`), and the gymnasium env ids (e.g. `Hopper-v5`) for the closed-loop control tasks.
-Ablation: `--fixed_l` shares one lengthscale across atoms.
+Candidates are `alga.RBFMixture`s: batched RBF mixtures that carry their `alga.Domain`
+(box and periodic dimensions). When evaluations happen elsewhere, drive the loop yourself:
 
-Results go to `results/neurips/{suite}/{target_fn}/{method}/{profile}/seed_{seed}_m_{m}.npz`, with suite one of `ridges`, `projections`, `openloop`, `closedloop` (override with `--results_dir`).
-
-```bash
-uv run scripts/dashboard.py --results_dir results/neurips  # writes <results_dir>/dashboard.html
+```python
+optimizer = alga.Optimizer(d=1, k=1, domain=alga.Domain(0.0, 2 * math.pi, (True,)))
+for _ in range(64):
+    u = optimizer.ask()  # ask several times to evaluate in parallel
+    optimizer.tell(u, objective(u))
+result = optimizer.result()
 ```
+
+Telling a recorded history to a fresh `Optimizer` resumes a run. Other methods are specs in
+`alga.methods`, e.g. one with a fixed basis compared by BoTorch's ARD kernel:
+
+```python
+from dataclasses import replace
+from alga.methods import OURS, ARD, FixedAmplitudes, Uniform
+
+method = replace(OURS, space=FixedAmplitudes(m=16), draw=Uniform(), geometry=ARD())
+result = alga.minimize(objective, d=1, k=1, budget=64, method=method)
+```
+
+`papers/jcgs2027/benchmark/methods/ours.py` lists the paper's ablations this way.
 
 ## Tests
 
@@ -59,4 +89,4 @@ uv run pytest
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](https://github.com/davidesartor/bofus/blob/main/LICENSE).
