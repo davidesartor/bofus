@@ -1,0 +1,13 @@
+# Figures are regenerated, except the paper's own
+!latex/**/*.pdf
+
+# LaTeX builds
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.synctex.gz
+
+# Benchmark dashboard (benchmark/summarize.py)
+dashboard.html

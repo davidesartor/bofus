@@ -1,0 +1,35 @@
+import numpy as np
+import pytest
+import torch
+
+pytest.importorskip("ax")  # Ax runs the BO on the cube, as in the paper
+
+from benchmark.methods.baselines import kundu
+from benchmark import BudgetExhausted, Oracle
+from benchmark.methods import METHODS
+from targets import TARGETS
+
+# small runs
+CASES = {
+    "kundu_rand": dict(budget=12, hparams=dict(R=2, n_pool=200)),
+}
+
+
+@pytest.mark.parametrize("target", ["gramacylee_ridge", "ackley_ridge"])
+@pytest.mark.parametrize("method", list(CASES))
+def test_spends_the_budget(method, target):
+    case = CASES[method]
+    oracle = Oracle(TARGETS[target](), budget=case["budget"], n_init=4)
+    with pytest.raises(BudgetExhausted):
+        METHODS[method](0, oracle, **case["hparams"])
+    assert oracle.n == oracle.budget
+    assert np.all(np.isfinite(oracle.ys))
+
+
+def test_projection_is_consistent():
+    oracle = Oracle(TARGETS["ackley_ridge"](), budget=1, n_init=1)
+    pool = kundu.sample_rho(torch.Generator().manual_seed(0), oracle, 6, 4)
+    Q = pool[:3]
+    # projecting the basis onto itself gives the identity
+    assert np.allclose(kundu.coordinates(Q, Q), np.eye(3), atol=1e-8)
+
