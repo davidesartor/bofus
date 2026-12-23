@@ -1,0 +1,933 @@
+% Target: Journal of Computational and Graphical Statistics (JCGS).
+% Layout follows the official template (template/template.tex, from
+% https://files.taylorandfrancis.com/ucgs-template.zip) and the author instructions
+% (notes below): 12pt article, 1.8 body spacing (template: "DON'T change the
+% spacing!"), 3-6 keywords not in the title, ~8000 words / ~35 pages total INCLUDING
+% appendices, references, tables and figures. Submit the .bbl too.
+\documentclass[12pt]{article}
+% JCGS submission notes
+%
+% Source: JCGS "Instructions for authors" (Taylor & Francis, updated 10-06-2026),
+% saved from the journal page as a PDF.
+% Template: `template/` holds the official zip, https://files.taylorandfrancis.com/ucgs-template.zip
+% (template.tex/.qmd/.pdf, agsm.bst, example bib and figures; build files dropped).
+% ASA style guide for references: https://files.taylorandfrancis.com/asa-style-guide.pdf
+%
+% ## Template conventions (template.tex)
+% - `\anon` = 1 shows authors and acknowledgments, 0 gives the anonymized version.
+% - Body spacing `\spacingset{1.8}`, "DON'T change the spacing!", about 26 lines per page.
+% - Abstract "200 or fewer words"; keywords "3 to 6 keywords, that do not appear in the title".
+% - Ends with numbered sections "Disclosure statement" and "Data Availability Statement",
+%   then an unnumbered SUPPLEMENTARY MATERIAL list, then the bibliography (natbib, agsm.bst
+%   supplied, any style allowed).
+% - In an anonymized version, do not identify authors indirectly ("Smith et al. (2009)
+%   showed", not "we showed").
+%
+% ## Scope
+% Articles or Short Technical Notes. Principal criterion: strength of the contribution to
+% computational statistics and/or data visualization. Write for readers with a strong
+% statistics background who are not experts in computing. Theory is welcome if relevant
+% to computational statistics and illustrated by practical applications.
+%
+% ## Review
+% - Single-anonymous by default, double-anonymous on request (`\blind` = 0 by default).
+% - PDF for initial submission, plus LaTeX sources as one zip marked "LaTeX Source Files".
+%   The PDF goes in as "Manuscript - with author details" (or "- anonymous").
+% - Submission through the Taylor & Francis Submission Portal. Crossref originality check.
+% - Conference papers: allowed, but the journal version must be more substantial and
+%   complete, written for a statistical audience, not violate copyright, and must cite the
+%   conference paper. **The cover letter must say what is new relative to the NeurIPS paper
+%   and whether that paper is copyrighted.**
+% - Unpublished papers / tech reports cited and needed for review: upload as
+%   "Supplements for Review".
+%
+% ## Length
+% About 8,000 words, roughly 35 double-spaced pages (26-27 lines per page), **including all
+% appendices, references, tables and figures**. Over-long papers are discouraged.
+%
+% ## Formatting
+% - 8.5 x 11 in, double-spaced throughout (keywords and references too), margins >= 1 in,
+%   font >= 12 pt, pages numbered consecutively.
+% - LaTeX "article" style, no special macros. BibTeX encouraged; **submit the .bbl file**.
+% - Abstract, then 3 to 6 keywords or phrases in alphabetical order.
+% - Order: title page; abstract; keywords; intro, methods, results, discussion;
+%   acknowledgments; declaration of interest; references; appendices.
+% - Figures and tables numbered with Arabic numerals, placed in the body right after
+%   first reference (not at the end). On acceptance: LaTeX/plain text plus a separate file
+%   per figure. Figures 1200 dpi line art / 600 grayscale / 300 color; formats PS, JPEG,
+%   TIFF (others: see T&F electronic artwork document).
+% - Tables must be understandable without the text; supply editable files.
+% - American spelling; double quotation marks; SI units.
+% - References: ASA style guide. Abstract at most 200 words (template).
+%
+% ## Required statements and items
+% - [ ] Full names, affiliations (ORCiDs) on the cover page; corresponding author
+% - [ ] CRediT roles at submission
+% - [ ] Funding statement (or "no funding was obtained")
+% - [ ] Disclosure statement ("The authors report there are no competing interests to declare.")
+% - [ ] **Declaration of generative AI use** in research and manuscript preparation
+% - [ ] Code and datasets as online supplements (expected; published via Figshare)
+% - [ ] Optional: video abstract, image descriptions (alt text)
+%
+% ## Charges
+% No submission or page charges. Color online is free; color in print is $400 per figure
+% ($75 each beyond 4). Open access optional via APC.
+
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[T1]{fontenc}
+\IfFileExists{lmodern.sty}{\usepackage{lmodern}}{}
+\usepackage{graphicx,xcolor}
+\usepackage{booktabs}
+\usepackage[]{natbib}
+\bibliographystyle{agsm}
+\usepackage{xr-hyper}
+\usepackage[colorlinks,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+\usepackage[capitalise]{cleveref}
+% labels of the online supplement (supplement.tex), prefixed with S-
+\externaldocument[S-]{supplement}
+
+\addtolength{\oddsidemargin}{-.5in}%
+\addtolength{\evensidemargin}{-.1in}%
+\addtolength{\textwidth}{1in}%
+\addtolength{\textheight}{1.7in}%
+\addtolength{\topmargin}{-1in}
+
+% red TODOs mark everything that is missing, preliminary or not yet checked against the code
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\sref}[1]{Section~\ref{S-#1} of the supplement}
+\newcommand{\Hs}{\mathcal{H}}
+\newcommand{\R}{\mathbb{R}}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\newtheorem{lemma}{Lemma}
+\newcommand{\E}{\mathbb{E}}
+\DeclareMathOperator{\Var}{Var}
+
+% 1 = with author details and acknowledgments, 0 = anonymized (template convention).
+% JCGS is single-anonymous by default; double-anonymous is opt-in.
+\newcommand{\anon}{1}
+
+\begin{document}
+
+\def\spacingset#1{\renewcommand{\baselinestretch}{#1}\small\normalsize}\spacingset{1}
+
+\if1\anon
+{
+  \title{\bf Bayesian Optimization over Function Spaces with Adaptive-Lengthscale RBF Mixtures}
+  \author{Davide Sartor\thanks{\todo{acknowledgements and all funding sources}}\hspace{.2cm}\\
+    Department of Mathematics and Statistics,\\ University of Massachusetts Amherst\\
+    Meghan E.\ Huber\\
+    Department of Mechanical and Industrial Engineering,\\ University of Massachusetts Amherst\\
+    Donghyun Kim\\
+    Manning College of Information and Computer Sciences,\\ University of Massachusetts Amherst\\
+    and \\
+    Nathan Wycoff\\
+    Department of Mathematics and Statistics,\\ University of Massachusetts Amherst}
+  \date{}
+  \maketitle
+  \vspace{-1.2cm}
+} \fi
+
+\if0\anon
+{
+  \bigskip\bigskip\bigskip
+  \begin{center}
+    {\LARGE\bf Bayesian Optimization over Function Spaces with Adaptive-Lengthscale RBF Mixtures}
+  \end{center}
+  \medskip
+} \fi
+
+\bigskip
+\begin{abstract}
+Many design and control problems ask for a function rather than a vector: a control signal,
+a feedback policy, a shape. When the objective can only be evaluated, at a cost, as a black
+box, Bayesian optimization is the natural tool, but it needs a finite representation of the
+candidates, a covariance between them and a way to propose new ones. We represent candidates as
+sparse mixtures of Gaussian radial basis functions whose locations, amplitudes and, unlike earlier
+work, lengthscales are all free, so the resolution of a candidate adapts to the problem. Mixtures
+with different lengthscales are compared in $L^2$ on the domain, in closed form on bounded and
+periodic dimensions. The alternative, an ambient reproducing kernel Hilbert space that contains all
+of them, also has a closed-form inner product, and its geometry converges to that of $L^2$ as the
+ambient lengthscale vanishes.
+Random candidates, for the initial design and for seeding the acquisition optimizer, come from a
+sampler whose covariance matches a Gaussian process with a prior on its lengthscales, with unit
+variance for any number of atoms and any input dimension. The surrogate and the acquisition are
+those of BoTorch, so differences in performance are due to the representation, the geometry or the
+sampler. We call the method ALGA, for adaptive-lengthscale Gaussian atoms.
+\todo{one sentence on the results. Keep the abstract under 200 words.}
+\end{abstract}
+
+\noindent%
+{\it Keywords:} Black-box optimization; Functional data; Gaussian processes; Policy search; Reproducing kernel Hilbert spaces
+\vfill
+
+\newpage
+\spacingset{1.8} % DON'T change the spacing! (template)
+
+\section{Introduction}
+\label{sec:intro}
+
+Consider minimizing a functional $J(u)$ over functions $u:\mathcal{X}\to\R^k$ on a box
+$\mathcal{X}\subset\R^d$, when $J$ can only be evaluated: each evaluation runs a simulation or an
+experiment and returns a single number, with no gradient. Open-loop control asks for a signal
+$u(t)$, closed-loop control for a policy $u(s)$ mapping states to actions, shape design for a
+boundary or a profile. Bayesian optimization (BO) is the standard tool for expensive black boxes
+\citep{jones1998efficient}, but it works on vectors: it needs a finite parameterization of the
+candidates, a prior covariance between them and a way to propose the next one.
+
+The simplest answer fixes a basis, for instance radial basis functions (RBFs) on a grid, and runs
+vector BO on the coefficients. The basis then fixes the resolution of every candidate in advance:
+too coarse and the optimum is out of reach, too fine and the number of coefficients makes the
+search hard. Earlier work on functional BO, including our conference paper
+\citep{sartor2026sparse}, instead searches over sparse expansions $u=\sum_i a_i k(\cdot,x_i)$ in the
+reproducing kernel Hilbert space (RKHS) of a kernel $k$, compared through the RKHS distance. This
+frees the locations of the atoms but keeps one lengthscale for all of them, and that lengthscale
+turned out to be the main hyperparameter to tune, separately for every problem.
+
+This paper removes the fixed lengthscale. We call the resulting method \emph{ALGA}, for
+Adaptive-Lengthscale Gaussian Atoms. It has three parts, which are our contributions.
+\begin{enumerate}
+  \item \textbf{A function class and its geometry.} Candidates are RBF mixtures with a lengthscale
+  per atom and per input dimension, searched jointly with locations and amplitudes. Mixtures with
+  different lengthscales do not share the RKHS of any one of their atoms. We compare them in $L^2$
+  on the domain, in closed form on intervals and on circles, and relate this choice to the RKHS
+  geometry of earlier work through an ambient RKHS $\Hs_{\ell_0}$ that contains every atom with
+  squared lengthscale above $\ell_0/2$ and also has a closed-form inner product (\cref{prop:ambient}).
+  Rescaled, this inner product converges to that of $L^2$ as $\ell_0\to0$, with an error linear in
+  $\ell_0$ (\cref{prop:l2limit}), and so does the surrogate built on it (\cref{cor:surrogate}): the
+  ambient lengthscale interpolates between the RKHS of the atoms and $L^2$.
+  \item \textbf{A prior over the function class.} BO needs random candidates for its initial design
+  and to start the acquisition optimizer. Ours are drawn so that their covariance is that of a
+  Gaussian process (GP) with a prior on its lengthscales, exactly so on periodic domains
+  (\cref{prop:covariance}), with unit variance for every number of atoms and every input dimension.
+  Uniform draws of the parameters, the default of vector BO, give random functions whose scale and
+  smoothness depend on both.
+  \item \textbf{An algorithm built from standard parts.} The surrogate is the GP of BoTorch
+  \citep{balandat2020botorch}, with its hyperparameter priors \citep{hvarfner2024vanilla}, on one
+  function-space distance per output. The acquisition is the logarithm of expected improvement
+  \citep{ament2023unexpected} with BoTorch's optimizer, followed by a pruning step
+  \citep{daulton2026bonsai} that removes the atoms a suggestion does not need. Because nothing else
+  changes, the experiments isolate the effect of the representation, the geometry and the sampler,
+  one at a time. The implementation is an open-source Python package.
+\end{enumerate}
+We evaluate ALGA on synthetic functionals, on twelve problems with known optima from mathematics,
+physics, engineering and computer science, and on control tasks.
+\todo{one sentence on the results; no experiment has been run yet, and the twelve problems are not
+implemented.}
+
+\Cref{sec:background} reviews BO, functional BO and related work, \cref{sec:method} gives the function
+class and its geometry, \cref{sec:prior} the prior, \cref{sec:algorithm} the algorithm and its cost,
+\cref{sec:applications} the experiments, and \cref{sec:discussion} concludes. Proofs are in
+\cref{app:proofs}; further studies, the experimental design and the settings of every baseline are in
+the online supplement.
+
+\section{Background and related work}
+\label{sec:background}
+
+\paragraph{Bayesian optimization.} BO models the objective with a GP and chooses each new evaluation by
+maximizing an acquisition function of the posterior \citep{jones1998efficient,rasmussen2006gaussian}.
+We use the defaults of BoTorch except for the kernel: observations $y_1,\dots,y_n$ are standardized,
+the GP has a constant mean, a Mat\'ern-5/2 kernel with one lengthscale per input feature,
+$\kappa(z,z')=(1+\sqrt5\,r+\tfrac53r^2)\,e^{-\sqrt5\,r}$ with $r^2=\sum_{j=1}^D (z_j-z'_j)^2/\lambda_j^2$,
+and Gaussian noise; the
+lengthscales and the noise variance are maximum a posteriori (MAP) estimates, the lengthscales under
+the dimension-scaled log-normal prior of \citet{hvarfner2024vanilla},
+$\lambda_j\sim\mathrm{LogNormal}(\sqrt2+\tfrac12\log D,\sqrt3)$. The acquisition is the logarithm
+of expected improvement (LogEI), computed stably \citep{ament2023unexpected}. BoTorch's own default is
+the squared-exponential kernel; an ablation runs it and the Mat\'ern-3/2 kernel
+(\sref{app:design}). \todo{planned, not run.}
+
+\paragraph{Functional BO.} To minimize $J(u)$ over functions, BO needs a finite representation
+$z\mapsto u_z$ and a covariance between candidates. Any representation with a vector $z$ in a box
+gives \emph{parameter-space} BO, with the kernel above on $z$ (automatic relevance determination,
+ARD). A \emph{function-space} kernel instead compares candidates through a distance between the
+functions, $\kappa(u,u')=\exp\{-\tfrac12\|u-u'\|^2/\lambda^2\}$, which does not depend on how $u$ is
+parameterized: two parameter vectors that give the same function are the same point.
+\citet{sartor2026sparse} take $u=\sum_{i=1}^m a_i\phi(\cdot-x_i;\ell)$ with a single RBF
+$\phi(r;\ell)=\exp(-\|r\|^2/(2\ell))$ and the distance of its RKHS $\Hs_\ell$, in which
+$\langle\phi(\cdot-x;\ell),\phi(\cdot-x';\ell)\rangle_{\Hs_\ell}=\phi(x-x';\ell)$. Throughout, $\ell$
+denotes a \emph{squared} lengthscale.
+
+\paragraph{Gaussian RKHS.} Two facts are used below. The RKHS of $\phi(\cdot;\ell_0)$ on $\R^d$ is the
+set of $f\in L^2(\R^d)$ with
+\[
+\|f\|^2_{\Hs_{\ell_0}}=(2\pi)^{-d}\int\frac{|\hat f(\omega)|^2}{\hat\phi(\omega;\ell_0)}\,d\omega<\infty,
+\qquad\hat\phi(\omega;\ell_0)=(2\pi\ell_0)^{d/2}\exp(-\ell_0\|\omega\|^2/2),
+\]
+and these spaces are nested, $\Hs_{\ell}\subset\Hs_{\ell_0}$ for $\ell>\ell_0$. And the restriction of $\Hs_{\ell_0}$ to any set with
+nonempty interior, a box in particular, is an isometry \citep{steinwart2006explicit}: inner products
+computed on $\R^d$ are the inner products on the box.
+
+\paragraph{Related work.}\label{sec:related}
+Among methods for functional BO, \citet{vien2018bayesian} place a GP over functionals with an RKHS
+kernel and climb the functional gradient of the acquisition, keeping candidates sparse by kernel
+matching pursuit; \citet{shilton2020sequential} search a sequence of random finite-dimensional
+subspaces spanned by GP draws; \citet{kundu2026active} run BO in the span of random functions or of
+the leading eigenfunctions of an active-subspace operator; \citet{huang2026ffbo} model functional
+outputs with an operator-valued GP and also take functional inputs; and \citet{sartor2026sparse}
+optimize sparse RKHS expansions of one fixed lengthscale. All are run in \cref{sec:applications},
+except the active-subspace variant, which spends most of the budget on finite-difference gradients. With a fixed basis, functional
+BO becomes high-dimensional vector BO, where dimension-scaled priors \citep{hvarfner2024vanilla},
+sparsity priors \citep{eriksson2021saasbo} and trust regions \citep{eriksson2019turbo} are the current
+tools; we run the first as the fixed-basis baseline. For control, random search over policy
+parameters \citep{mania2018simple}, a form of random gradient-free minimization
+\citep{nesterov2017random}, is competitive with reinforcement learning, and CMA-ES
+\citep{hansen2016cma}, which we run on the fixed basis, is the standard evolutionary baseline. Local
+BO is evaluated against these: \citet{muller2021local} compare with random search, CMA-ES and
+standard BO, and \citet{frohlich2021cautious} with trust-region BO and CMA-ES.
+
+An RBF mixture is a signed measure on atoms, and our inner product is a weighted double sum over
+atom pairs, like the set kernels of \citet{kim2019set} and \citet{buathong2019kernels} and the
+kernels on distributions used in robust BO \citep{yang2023airbo}. What is new here is the per-atom
+bandwidth, which requires the ambient space, and the treatment of bounded and periodic domains.
+GP models with functional inputs \citep{morris2012gaussian,betancourt2020gaussian,
+sung2022functional,damiano2022automatic} model $J(u)$ but do not optimize over $u$. Other work
+solves different problems: grey-box BO observes the output function of an operator
+\citep{oliveira2025thompson,guilhoto2024composite} or has function-valued outputs
+\citep{ahadi2025bayesian}, whereas we observe only scalars; latent-space BO needs a corpus of
+functions to train an encoder \citep{tripp2020sample,maus2022local}; and the Bernstein-polynomial
+candidates of \citet{vellanki2019bayesian} are limited to one input dimension. Beyond random
+subspaces and CMA-ES in an RKHS \citep{vien2017cma,dang2019covariance}, we are not aware of an
+evolution strategy that works natively in Hilbert space, nor of a functional trust-region BO.
+
+\section{Function class and geometry}
+\label{sec:method}
+
+\subsection{Adaptive-lengthscale RBF mixtures}
+\label{sec:mixtures}
+A candidate has $k$ outputs, each a mixture of $m$ atoms,
+\begin{equation}\label{eq:mixture}
+u_o(x)=\sum_{i=1}^m a_{oi}\prod_{j=1}^d\phi_j(x_j-x_{oij};\ell_{oij}),\qquad o=1,\dots,k,
+\end{equation}
+with $\phi_j(r;\ell)=\exp\{-r^2/(2\ell)\}$ on a bounded dimension and, on a periodic one of period $W_j$, its periodization
+$\sum_{n\in\mathbb{Z}}\exp\{-(r+nW_j)^2/(2\ell)\}$
+(\cref{sec:domains}). The parameter vector collects $\log\ell_{oij}$, $x_{oij}$ and $\tilde a_{oi}$,
+$p=k\,m\,(2d+1)$ numbers, each in a box: $\ell\in[10^{-3}w^2,\,d\,w^2]$ for the largest half-width
+$w$ of the domain, $x$ in the domain and $\tilde a\in[-4,4]$, where $a_{oi}=s(\ell_{oi})\,\tilde a_{oi}$
+and $s(\ell)=1/\sqrt{m\,e(\ell)}$ is the standard deviation of the amplitude of an atom of squared
+lengthscales $\ell$ under the sampler of \cref{sec:prior}. Each amplitude thus ranges over four prior
+standard deviations of its own atom: a single box for all atoms would be four standard deviations for
+the narrowest and many more for the wide ones, whose larger amplitudes would then dominate the search. Unlike a fixed grid, the atoms move to where
+the function needs detail and their widths set the local resolution, so a few atoms can represent a
+narrow feature next to a wide one (\cref{fig:class}). We use $m=16$ atoms per output; an ablation
+runs $m\in\{4,8,32\}$ on the synthetic functionals and two control tasks (\sref{app:design}).
+\todo{planned, not run.}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/class.pdf}
+\caption{Why the atoms adapt (an illustration, $d=1$, $m=16$). The target is a slow sine trend plus
+a Gaussian bump of squared width $0.005$, centered midway between two points of a regular grid of 16.
+Both panels show a ridge least-squares fit with amplitudes within the box of \cref{sec:mixtures}, and
+the 16 weighted atoms of the fit. Left: centers on the grid and one shared squared lengthscale, at
+its best value ($\ell=0.011$); the relative $L^2$ error is $0.066$. Right: free centers and
+lengthscales; the error is $0.003$, with narrow atoms on the bump and wide ones on the trend.}
+\label{fig:class}
+\end{figure}
+
+\subsection{Ambient RKHS geometry}
+\label{sec:ambient}
+Mixtures with different lengthscales do not share the RKHS of any of their atoms, but all lie in
+$\Hs_{\ell_0}$ when $\ell_0$ is small enough.
+
+\begin{proposition}[Ambient inner product]\label{prop:ambient}
+On $\R^d$, an atom $\phi(\cdot-x;\ell)$ lies in $\Hs_{\ell_0}$ if and only if $\ell_j>\ell_{0j}/2$ for every
+$j$, and for two such atoms
+\[
+\langle\phi(\cdot-x_1;\ell_1),\phi(\cdot-x_2;\ell_2)\rangle_{\Hs_{\ell_0}}
+=\prod_{j=1}^d\sqrt{\frac{\ell_{1j}\ell_{2j}}{\ell_{0j}\,s_j}}\,
+\exp\Big\{-\frac{(x_{1j}-x_{2j})^2}{2s_j}\Big\},\qquad s_j=\ell_{1j}+\ell_{2j}-\ell_{0j}.
+\]
+The same holds on a circle of period $W$ with the exponential replaced by its periodization.
+\end{proposition}
+The proof (\cref{app:proofs}) computes the Fourier-domain inner product: the atom's spectrum is
+divided by the ambient kernel's, which deconvolves its variance by $\ell_0/2$. By the isometry of
+\cref{sec:background} the formula is also the inner product on the box. The inner product of two
+mixtures is the double sum over atom pairs, and their distance
+$\|u-u'\|^2_{\Hs_{\ell_0}}=\langle u,u\rangle-2\langle u,u'\rangle+\langle u',u'\rangle$ costs
+$O(m^2d)$ per output. Where we use this geometry (the RKHS variant of \cref{sec:surrogate}), $\ell_0$
+is the smallest admissible squared lengthscale $\ell_{\min}=10^{-3}w^2$, so every candidate in the
+search box lies in $\Hs_{\ell_0}$.
+
+\begin{proposition}[$L^2$ limit]\label{prop:l2limit}
+For mixtures $f,g$ of atoms on $\R^d$ or on a product of intervals and circles,
+\[
+\prod_j\ell_{0j}^{1/2}\,\langle f,g\rangle_{\Hs_{\ell_0}}\longrightarrow(2\pi)^{-d/2}\langle f,g\rangle_{L^2(\R^d)}\quad\text{as }\ell_0\to0,
+\]
+with relative error $O(\max_j\ell_{0j}/\ell_{\min,j})$ for the smallest atom squared lengthscale
+$\ell_{\min}$. On a periodic dimension $L^2(\R)$ is replaced by $L^2$ of the circle.
+\end{proposition}
+On a bounded dimension the limit is the $L^2$ inner product of the mixtures \emph{extended to the whole
+line}, not the one restricted to the interval: the RKHS does not see the box, while $L^2$ on the box
+loses the mass of the atoms outside it. The $L^2$ geometry ALGA uses is the one on the box
+(\cref{sec:domains}), which only sees the candidate where it is evaluated; it is therefore a related
+geometry, not the limit of the ambient one, and the RKHS ablation asks whether respecting the box matters.
+
+The surrogate (\cref{sec:surrogate}) divides the squared distances by their mean over a fixed set
+of reference candidates, so a constant factor in the inner product cancels.
+\begin{corollary}\label{cor:surrogate}
+For fixed GP hyperparameters, the posterior mean and variance of the surrogate with the ambient RKHS
+distance converge, as $\ell_0\to0$, to those with the $L^2(\R^d)$ distance.
+\end{corollary}
+The ambient lengthscale therefore interpolates between the RKHS of the atoms ($\ell_0$ at the
+atoms' scale) and $L^2$ ($\ell_0\to0$). A numerical check on random mixtures in $d\le3$ confirms the
+linear rate for the distances and for the surrogate's posterior, and shows that against $L^2$ on the
+box the gap levels off at the mass of the atoms outside the box (\sref{app:l2study}).
+\todo{that study predates the current sampler and $m=16$; rerun it and quote the error at
+$\ell_0=\ell_{\min}$ here.}
+
+\subsection{Bounded and periodic domains}
+\label{sec:domains}
+On a bounded dimension, atoms are ordinary RBFs, the RKHS inner product is exact by the isometry,
+and the $L^2$ inner product on the interval $[lo,hi]$ keeps the mass of each atom product inside it,
+in closed form: the product of two atoms is a Gaussian of mean $\mu=(\ell_2x_1+\ell_1x_2)/(\ell_1+\ell_2)$
+and variance $\ell_1\ell_2/(\ell_1+\ell_2)$, whose mass in $[lo,hi]$ is a difference of error functions.
+
+On a periodic dimension, atoms are wrapped: $\phi(r;\ell)$ is replaced by the sum of its images under
+shifts by the period $W$. With the angle $\theta=2\pi r/W$ and $\sigma^2=(2\pi/W)^2\ell$, we evaluate
+the sum either from the $2T+1$ nearest images or from its Poisson dual, the Fourier series
+$\sum_n e^{-n^2\sigma^2/2}\cos(n\theta)$, whichever converges faster: images when $\sigma^2<2\pi$, with
+truncation error of order $\exp\{-2\pi^2(T+\tfrac12)^2/\sigma^2\}$, and the series otherwise, with error
+of order $\exp\{-(T+1)^2\sigma^2/2\}$. With $T=3$ both are below $10^{-16}$ at the switch, so wrapped
+atoms are exact to double precision, at the cost of $2T+1$ terms on the periodic dimensions only.
+Inner products on a periodic dimension use the same wrapped exponential (\cref{prop:ambient}); in
+$L^2$ the circle needs no truncation.
+
+\section{A prior over the function class}
+\label{sec:prior}
+BO needs random candidates in three places: the initial design, the starting points of the
+acquisition optimizer at every step, and the reference set that fixes the scale of the distances
+(\cref{sec:surrogate}). Vector BO would draw the parameters uniformly in their box. For mixtures
+this gives the random functions of the bottom row of \cref{fig:draws}, whose law is set by the box
+and not by any statement about functions. Their variance is $16/3$ for every $m$ and $d$, that of an
+amplitude uniform over four standard deviations. Their tails grow with the dimension: with $m=16$
+the excess kurtosis of $u(x)$ is 0.6 at $d=1$, 5.5 at $d=2$, 28 at $d=3$ and about 670 at $d=5$,
+because lengthscales uniform in $\log\ell$ make most atoms much narrower than the box, and a draw is
+then a few spikes. And their correlation length stays near a tenth of the box width whatever the
+number of atoms, although more atoms can resolve finer functions (\sref{app:sampler}).
+We instead choose the distribution over functions first and derive that of the parameters from it.
+
+\paragraph{Target.} The target is the prior that GP regression itself places on an unknown function, a
+stationary GP with a prior $\pi$ on its squared lengthscales:
+\begin{equation}\label{eq:target}
+\lambda\sim\pi,\qquad f\mid\lambda\sim GP(0,k_\lambda),\qquad
+k_\lambda(x,x')=\prod_{j=1}^d\exp\Big\{-\frac{(x_j-x'_j)^2}{2\lambda_j}\Big\}.
+\end{equation}
+
+\paragraph{Sampler.} A mixture of $m$ atoms cannot be a GP draw, but it can have the same covariance.
+For each output of each draw we
+\begin{enumerate}
+\item draw $\lambda_j\sim\pi$ independently for $j=1,\dots,d$ and give all $m$ atoms the squared
+lengthscales $\ell_j=\lambda_j/2$;
+\item draw the $m$ centers by Latin hypercube sampling in the box, so that each center is uniform and
+the centers are stratified in every dimension;
+\item draw the amplitudes independently, $a_i\sim N\big(0,\,1/(m\,e(\ell))\big)$, where
+$e(\ell)=\prod_je_j(\ell_j)$ is the mean energy of an atom of unit amplitude and uniform center,
+\begin{equation}\label{eq:energy}
+e_j(\ell)=\frac{1}{W_j^2}\iint\phi_j(x-c;\ell)^2\,dx\,dc
+=\begin{cases}
+\dfrac{\sqrt{\pi\ell}}{W_j}\,\mathrm{erf}\dfrac{W_j}{\sqrt\ell}-\dfrac{\ell}{W_j^2}\big(1-e^{-W_j^2/\ell}\big)&\text{(interval)},\\[2ex]
+\dfrac{\sqrt{\pi\ell}}{W_j}\displaystyle\sum_{n\in\mathbb Z}e^{-n^2W_j^2/(4\ell)}&\text{(circle)},
+\end{cases}
+\end{equation}
+with both integrals over the dimension, of width $W_j$.
+\end{enumerate}
+Across draws, $\lambda$ is stratified with a scrambled Sobol sequence. Lengthscales and amplitudes are
+then clipped to the search box of \cref{sec:mixtures}, whose amplitude box is four standard
+deviations of each atom's own amplitude law, so about one amplitude in $1.6\times10^{4}$ is clipped. The atoms of a draw share their
+lengthscales; the search then moves each one freely.
+
+\begin{proposition}[Covariance of the sampler]\label{prop:covariance}
+Conditionally on $\lambda$ and before clipping, a draw $u$ has mean zero and covariance
+\[
+K(x,x'\mid\lambda)=\prod_{j=1}^d\frac{g_j(x_j,x'_j;\lambda_j/2)}{e_j(\lambda_j/2)},
+\]
+\[
+g_j(x,x';\ell)=\begin{cases}
+e^{-\frac{(x-x')^2}{4\ell}}\,\dfrac{\sqrt{\pi\ell}}{2W_j}\Big[\mathrm{erf}\dfrac{hi_j-\bar x}{\sqrt\ell}-\mathrm{erf}\dfrac{lo_j-\bar x}{\sqrt\ell}\Big]&\text{(interval)},\\[2ex]
+\dfrac{\sqrt{\pi\ell}}{W_j}\displaystyle\sum_{n\in\mathbb Z}e^{-\frac{(x-x'+nW_j)^2}{4\ell}}&\text{(circle)},
+\end{cases}
+\]
+with $\bar x=(x+x')/2$. Consequently:
+\begin{enumerate}
+\item[(i)] the box average of $\Var u(x)$ equals one for every $m$, $d$ and $\lambda$;
+\item[(ii)] on a product of circles, $K(\cdot,\cdot\mid\lambda)$ is the periodization of $k_\lambda$
+normalized to unit variance, so the covariance of the sampler is that of the target
+\eqref{eq:target} on the circle;
+\item[(iii)] on a bounded dimension, $g_j/e_j$ is the factor $\exp\{-(x_j-x'_j)^2/(2\lambda_j)\}$ of
+$k_\lambda$ times a function of the midpoint $\bar x_j$ alone, which is constant farther than about
+$2\sqrt{\ell_j}$ from the walls.
+\end{enumerate}
+\end{proposition}
+The factor one half in $\ell=\lambda/2$ comes from averaging over the center: the product of two atoms
+with a common center, averaged over that center, is a Gaussian in $x-x'$ of twice their squared
+lengthscale. The amplitude variance must decrease with the width of the atoms, through $e(\ell)$:
+with one amplitude law for all widths, wide atoms would carry more of the variance and the law of
+the lengthscales would be tilted toward smooth functions by a factor proportional to
+$\prod_j\lambda_j^{1/2}$. On a bounded dimension the variance falls
+toward the walls, to about half of its interior value at a wall for narrow atoms, because the centers
+stay in the box. The in-box energy \eqref{eq:energy} compensates on average, so the variance is
+below one near the walls and slightly above one in the middle. Centers allowed
+outside the box would flatten the variance, but such atoms lie outside the search box. Draws of the
+package reproduce the target correlation on a circle to within 0.01 at every lag, and
+\sref{app:sampler} shows the three effects.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/draws.pdf}
+\caption{Random functions on $[-1,1]^d$ under three laws, with $m=16$ atoms: three paths in each
+panel for $d=1$ (left) and one function per panel for $d=2$ (right). Top: paths of the target GP
+\eqref{eq:target}. Middle: draws of the sampler, which have the covariance of the target. Bottom:
+parameters uniform in their box. In the top two rows the columns go from short to long lengthscales
+$\lambda$ (titles); the uniform draws have no such parameter and are shown as drawn. Axes are cut at
+$\pm6$ and colors at $\pm3$: the uniform draws shown reach 7.5 in absolute value for $d=1$ and 24
+for $d=2$, the others at most 4.4.}
+\label{fig:draws}
+\end{figure}
+
+\paragraph{Non-Gaussianity and the coverage floor.} A draw is a sum of $m$ bumps, not a Gaussian
+vector. With independent centers, the excess kurtosis of $u(x)$ given $\lambda$ is
+$(3/m)(1/v-1)$, where, for atoms narrow relative to the box, $v=\prod_j\sqrt{\pi\lambda_j}/W_j$ is
+the fraction of the box that one atom occupies (\cref{app:proofs}). Draws are therefore close to
+Gaussian only when the atoms jointly cover the box, $mv\gtrsim1$; below coverage a draw is a few
+isolated bumps on a flat background. We restrict $\pi$ to lengthscales that $m$ atoms can cover,
+\begin{equation}\label{eq:coverage}
+\lambda_j\ \ge\ \lambda_{\min,j}=\frac{W_j^2}{\pi}\Big(\frac{c}{m}\Big)^{2/d},
+\end{equation}
+which is $mv\ge c$ when every dimension is at the floor, with $c=1$. The excess kurtosis is then at
+most about $3/c$ with independent centers, and the stratified centers reduce it further. Averaged
+over the default $\pi$ below, with $m=16$ on a product of circles and $d\le8$, it is between 0.4 and
+0.9 with independent centers and between 0.1 and 0.35 with Latin hypercube centers, and draws of the
+package agree with these closed forms (\sref{app:sampler}).
+The default $\pi$ is log-uniform between $\lambda_{\min,j}$ and the squared half-width $(W_j/2)^2$:
+from the finest scale that $m$ atoms can cover to the scale of the box. The dimension-scaled
+log-normal that \citet{hvarfner2024vanilla} place on the lengthscales of the surrogate is an
+alternative; it is a prior for a different object, the lengthscales of the objective over its
+inputs, and at $d=1$ nine tenths of its mass lie above the half-width of the box, more in higher
+dimension.
+\todo{the log-normal is implemented but has not been compared; decide whether to run it.}
+We call $\ell_c=\lambda_{\min}/2$ the \emph{coverage lengthscale}; fixed-lengthscale methods in
+\cref{sec:applications} use it.
+
+The floor states what a sparse mixture can represent. Relative to the half-width,
+$\sqrt{\lambda_{\min}}/(W/2)=(2/\sqrt\pi)(c/m)^{1/d}$: with $m=16$ this is 0.07 for $d=1$, 0.28 for
+$d=2$ and 0.80 for $d=8$, and it exceeds one for $d=27$, where $\pi$ collapses to the single scale
+$\lambda_{\min}$. Sixteen atoms cannot cover a 27-dimensional box at any finer scale, so in high
+dimension the sampler proposes only smooth functions, and finer structure has to be found by the
+search. The ablation over $m$ (\cref{sec:mixtures}) asks what more or fewer atoms change.
+\todo{it stops at $d=8$; check the $d=27$ collapse on the closed-loop Ant task, and whether $m$ should
+grow with $d$.}
+In a proxy for the acquisition step, fitting GP paths by descent from the best of 64 draws with
+$m=16$ and $d\le3$, starting points from this sampler end closer to the target than uniform
+parameters at $d=2$ and $3$ (median relative $L^2$ errors 0.019 against 0.033, and 0.16 against
+0.23) and as close at $d=1$, and atoms wider than the target ($\ell>\lambda/2$) do not help
+(\sref{app:sampler}).
+
+\section{Algorithm and computation}
+\label{sec:algorithm}
+
+\subsection{Surrogate model}
+\label{sec:surrogate}
+The surrogate is the BoTorch GP of \cref{sec:background}; only its input features change. There is
+one feature per output, the scaled squared distance
+\[
+D_o(u,u')=\frac{\|u_o-u'_o\|^2_{L^2(\mathcal X)}}{6\,\bar D_o},
+\]
+where $\bar D_o$ is the mean of the squared distance over the pairs of 64 fixed reference draws from
+the sampler. The factor 6 gives $D_o$ the scale of a squared difference of two uniform coordinates
+($\E(U-U')^2=1/6$), so that BoTorch's lengthscale prior applies unchanged, with $D=k$. The kernel is
+the Mat\'ern-5/2 kernel of \cref{sec:background} with
+\[
+r^2(u,u')=\sum_{o=1}^k\frac{D_o(u,u')}{\lambda_o^2},
+\]
+one lengthscale per output, so the fit learns which outputs matter. It is positive definite, since
+$r$ is a distance in a Hilbert space and the Mat\'ern kernel is a scale mixture of squared-exponential
+kernels,
+and it depends on a candidate only through the function it represents: permuting the atoms, or
+splitting one atom into two, changes nothing. A distance between parameter vectors has neither
+property (\cref{fig:geometry}): it grows without bound as a center moves, where the function stops
+changing once the atom no longer overlaps its old position; it weighs the center of a weak atom as
+much as that of a strong one; and it is large between two orderings of the same atoms. The norm is that of $L^2$ on the box, in closed form
+(\cref{sec:domains}); the RKHS variant replaces it by the ambient norm of \cref{sec:ambient} at
+$\ell_0=\ell_{\min}$, and the parameter-space variant (ARD) uses the $p$ parameters, rescaled to the unit cube,
+as features. Evaluations whose value is not finite are left out of the fit.
+
+\begin{figure}[tp]
+\centering
+\includegraphics[width=\textwidth]{figures/geometry.pdf}
+\caption{Parameter distance against $L^2$ distance, $m=16$. Left: $L^2$ distance moved by shifting
+the center of one atom, relative to the norm of a unit-variance function, for an atom at the
+coverage lengthscale $\ell_c$ with an amplitude of one prior standard deviation, one sixteen times
+wider in $\ell$, and the first at a quarter of the amplitude; the parameter distance is the shift
+in all three. Right: pairs among 200 draws of the sampler (gray; the two distances have correlation
+0.07), and each draw against itself with its atoms listed in another order (blue).}
+\label{fig:geometry}
+\end{figure}
+
+\subsection{Acquisition and its optimization}
+\label{sec:acquisition}
+The next candidate maximizes LogEI over the parameter box with BoTorch's optimizer: 1024 raw
+candidates are scored, ten of them are selected by Boltzmann sampling on their LogEI values, and
+each is refined by L-BFGS-B within the box, with gradients obtained by automatic differentiation
+through the closed-form inner products of \cref{sec:domains}. We depart from BoTorch in two ways. Half of the raw candidates come
+from the sampler of \cref{sec:prior} rather than from a uniform draw of the parameters, and the other
+half are small steps around the best candidates so far, measured in the geometry of the GP (below). And
+L-BFGS-B stops
+after 200 iterations rather than 2000, to shorten a step. \todo{measure what the cap costs in LogEI
+and saves in time, and report it in \sref{app:timing}.}
+
+\paragraph{Starts around the best candidates.} Draws from the sampler explore, but late in a run the
+maximizer of LogEI is usually close to the incumbent, and no prior draw lands there. BoTorch's
+option for this perturbs the best points by a fixed fraction of each parameter's range, which is not a
+fixed change of the function: the same shift of a center is a large change for a narrow atom and
+none for a wide one, and the same change of $\log\ell$ or of an amplitude matters more or less with
+the atom. We step instead in the metric of the surrogate itself. Writing $u$ for the parameters in the
+unit cube and $r$ for the distance of the kernel, its pullback at $u_0$ is the $p\times p$ matrix
+\[
+G(u_0)=\tfrac12\,\nabla^2_u\,r^2(u,u_0)\big|_{u=u_0},\qquad r^2(u_0+\delta,u_0)=\delta^\top G\,\delta+O(|\delta|^3),
+\]
+computed by automatic differentiation through the same inner products. For the ARD geometry
+$G=\mathrm{diag}(\lambda_j^{-2})$; for the function-space geometries it is $J^\top J$ for the Jacobian
+$J$ of the map from parameters to scaled functions, so it couples the atoms, and the steps it yields,
+seen as functions, do not depend on how the mixture is parametrized. With $G=V\,\mathrm{diag}(w)\,V^\top$ restricted to its $q$
+eigenvalues above $\sqrt{\epsilon}\,\max w$ for the machine precision $\epsilon$, a step is
+\[
+u=\mathrm{clip}_{[0,1]^p}\Big(u_0+\frac{\rho}{\sqrt q}\,V\,\mathrm{diag}(w)^{-1/2}\,\xi\Big),\qquad
+\xi\sim N(0,I_q),\quad\log\rho\sim\mathcal U(\log10^{-2},\log0.3),
+\]
+so that $\E\,r^2(u,u_0)\approx\rho^2$: a step of $\rho$ kernel lengthscales in function space,
+with $\rho$ log-uniform to cover both fine refinement and moderate moves. Directions to which the
+function is blind, such as the center and width of a pruned atom, are left unchanged. The $512$ steps
+are spread evenly over the 5\% of the training points with the highest posterior mean (at least
+one), the incumbents as the GP sees them; BoTorch's option uses the same fraction. One metric costs $p$ Hessian-vector products of a single pair of mixtures, done in
+batches, and is computed once per incumbent and step.
+
+\subsection{Pruning}
+\label{sec:pruning}
+The maximizer $u^\star$ of LogEI generally uses all $m$ atoms of every output, whether they matter or
+not. Following BONSAI \citep{daulton2026bonsai}, we simplify it before evaluating it: amplitudes are
+set to zero one at a time, each time the one whose removal leaves EI highest, for as long as
+\begin{equation}\label{eq:prune}
+\mathrm{EI}(u)\ \ge\ \mathrm{EI}(u^\star)-\rho\,\big\{\mathrm{EI}(u^\star)-b\big\},
+\end{equation}
+where $b$ is the largest EI among the candidates already evaluated and $\rho=0.2$. The suggestion
+gives up at most a fifth of its advantage in EI and keeps only the atoms that earn it. An atom with
+zero amplitude contributes nothing to the function or to any distance, and is dropped from all later
+inner products, so pruning also makes later steps cheaper.
+\todo{report how many atoms survive, and the no-pruning ablation; neither has been run.}
+
+\subsection{Initial design and the full loop}
+\label{sec:loop}
+The initial design has $n_0=8$ draws from the sampler, the first of them replaced by the zero
+function, which on control tasks is the idle action. Evaluating a known reference point first is common practice: the
+center point of classical response-surface designs \citep{montgomery2017design}, the default
+configuration with which SMAC starts \citep{lindauer2022smac3}, the center of the search space that Ax
+evaluates first \citep{olson2025ax}, and the zero policy from which random search over linear policies
+starts \citep{mania2018simple}. For a mixture the zero function is also the center of the amplitude
+box. Every baseline evaluates the zero function first too and otherwise keeps the initial design its
+authors recommend; an ablation removes the zero function from ours.
+
+\paragraph{Algorithm 1 (ALGA).} Given the objective $J$, a budget of $N$ evaluations, $n_0=8$ and
+$m=16$:
+\begin{enumerate}
+\item draw 64 reference mixtures from the sampler and compute the scales $\bar D_o$;
+\item evaluate $J$ at $n_0$ draws from the sampler (the first set to zero);
+\item for $n=n_0,\dots,N-1$:
+  (a) fit the GP of \cref{sec:surrogate} to the $n$ evaluations;
+  (b) maximize LogEI from 512 draws of the sampler, 512 steps around the best candidates
+  and ten L-BFGS-B starts;
+  (c) prune the amplitudes of the maximizer by \eqref{eq:prune};
+  (d) evaluate $J$ at the pruned mixture;
+\item return the best mixture evaluated.
+\end{enumerate}
+
+\subsection{Computational cost}
+\label{sec:computation}
+One evaluation of the acquisition compares a candidate with the $n$ evaluated ones, a double sum over
+atom pairs for each output: $O(nkm^2d)$ operations, where $m$ counts the atoms that survived pruning.
+The inner products of the evaluated candidates with themselves are cached. A step makes 1024
+such evaluations for the raw candidates and up to 200 iterations, each with its gradient, for each of
+the ten restarts, plus the evaluations of the pruning, which tries every remaining amplitude at each
+removal and so can need up to $km(km+1)/2$ more. The GP fit works on the cached $n\times n\times k$
+array of features and costs $O(n^3)$ per likelihood evaluation, which is negligible here. Apart from
+the pruning, a step is thus linear in $n$ and quadratic in the number of atoms per output.
+
+The implementation uses PyTorch and BoTorch in double precision, which is required because distances
+between close candidates are differences of large inner products. Products of kernels over
+dimensions are accumulated in log space, which avoids underflow for narrow atoms far apart; the
+wrapped series are evaluated on periodic dimensions only; and inner products are compiled and
+evaluated in chunks of bounded memory.
+\todo{measured cost: seconds per suggestion for each method and each problem, on one node type,
+with a breakdown of a step (raw scoring, restarts, pruning, fit), and from it the cost per evaluation
+above which ALGA is worth using; the breakdown in \sref{app:timing} is from an earlier
+implementation.}
+
+\section{Experiments}
+\label{sec:applications}
+
+\subsection{Problems}
+\label{sec:problems}
+
+\paragraph{Synthetic functionals.} Ten cheap functionals with minimum zero and $k=1$, two for each
+input dimension from one to five. They are built from five test functions $h$ shifted to have
+minimum zero, one per dimension: Gramacy--Lee \citep[$d=1$;][]{gramacy2012cases}, Ackley
+\citep[$d=2$;][]{ackley1987connectionist}, Hartmann \citep[$d=3$;][]{dixon1978global}, Rosenbrock
+\citep[$d=4$;][]{rosenbrock1960automatic} and Michalewicz
+\citep[$d=5$;][]{michalewicz1992genetic}, in the forms of \citet{surjanovic2013virtual}.
+The \emph{ridge} functionals are $J(u)=h(z(u))$, where $z(u)\in\R^d$ collects $d$ smooth linear
+statistics of the squashed candidate,
+$z_i=\mathrm{sigmoid}\{b_i+\int w_i(x)\tanh u(x)\,dx\}$, with random band-limited weights $w_i$: the
+objective depends on $u$ through a few projections only, and inherits the many local minima of
+$h$. The \emph{projection} functionals are $J(u)=\|\tanh u-\tilde h\|_{L^2(\mathcal X)}$, the distance
+to the test function rescaled to $[-1,1]$: every feature of the target has to be reproduced.
+Details are in \sref{app:problems}.
+
+\paragraph{Problems from mathematics, physics, engineering and computer science.}
+We add twelve classical problems whose unknown is a function
+\todo{stub: none of these is implemented yet},
+three from each of four disciplines, with known minimum $J^\star$ (\cref{tab:disciplines}), so that
+performance is the regret $J(u)-J^\star$. Each is a functional $J$ of a function
+$u:[-1,1]^d\to\R^k$, and a fixed map turns any $u$ into a feasible object (a closed orbit, a
+density, a profile with the required boundary values), so the constraints hold by construction and no
+penalty is used. Problems posed as maximizations are negated. \todo{one sentence per problem with its
+citation (bib entries to add); verify every $J^\star$ against its source and recompute the quoted
+ones; the maps and quadratures go to \sref{app:problems}.}
+
+\begin{table}[tp]
+\centering
+\caption{Benchmark problems from four disciplines, with known minimum $J^\star$. The unknown is a
+function $u:[-1,1]^d\to\R^k$. \todo{stub: not implemented. Values marked $\dagger$ are quoted from the
+literature and not yet recomputed.}}
+\label{tab:disciplines}
+\small
+\begin{tabular}{@{}lcccl@{}}
+\toprule
+Problem (objective) & $d$ & $k$ & Periodic & $J^\star$ \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Mathematics}} \\
+Figure-eight three-body orbit (action) & 1 & 2 & yes & $24.42705$ \\
+Moving sofa (minus area) & 1 & 2 & no & $-2.21953$ \\
+Willmore torus (bending energy) & 1 & 2 & yes & $2\pi^2$ \\
+\addlinespace
+\multicolumn{5}{@{}l}{\emph{Physics}} \\
+Euler elastica (bending energy) & 1 & 1 & no & $11.40118$ \\
+Skyrmion profile (energy) & 1 & 1 & no & $1.2315^\dagger$ \\
+Scherk minimal surface (area) & 2 & 1 & no & $5.69751$ \\
+\addlinespace
+\multicolumn{5}{@{}l}{\emph{Engineering}} \\
+Wing chord (induced drag, relative) & 1 & 1 & no & $1$ \\
+Body in Stokes flow (drag, relative) & 1 & 1 & no & $0.95425^\dagger$ \\
+Cooling-fin profile (root temperature, relative) & 1 & 1 & no & $1$ \\
+\addlinespace
+\multicolumn{5}{@{}l}{\emph{Computer science and machine learning}} \\
+Slepian concentration (minus in-band energy) & 1 & 1 & no & $-0.88056$ \\
+Kernel for density estimation (AMISE constant) & 1 & 1 & no & $0.34909$ \\
+Optimal transport potential (semi-dual) & 2 & 1 & no & \todo{on the grid} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Control tasks.} Three continuous-control tasks from Gymnasium \citep{towers2024gymnasium}:
+Pendulum (swing up and balance), and the MuJoCo \citep{todorov2012mujoco} tasks Swimmer (a three-link
+swimmer in viscous fluid) and Ant (a four-legged walker). Each is posed twice. In closed loop the
+candidate is a policy from the observation, rescaled to $[-1,1]^d$, to the action: Pendulum $d=2$,
+$k=1$, with the angle as a periodic input; Swimmer $d=8$, $k=2$, heading periodic; Ant $d=27$, $k=8$. In
+open loop the candidate is the action as a function of time, $d=1$, with $k=1$, $2$ and $8$. Actions are
+squashed into their bounds by $\tanh$; the objective is minus the average reward per step of one
+deterministic episode. Episodes last 200 steps in closed loop and 100 in open loop for Pendulum,
+300 and 100 for Swimmer, and 200 and 50 for Ant. Ant runs full-length episodes (no termination when
+unhealthy), and its healthy reward is replaced by a ramp, 1 inside Gymnasium's healthy torso-height
+range $[0.2,1]$ and falling linearly to 0 at heights 0.1 and 1.5, so a fall costs reward gradually
+rather than ending the episode. These tasks have no known optimum.
+
+\subsection{Methods}
+\label{sec:methods}
+\Cref{tab:methods} lists the methods. The variants of ALGA run the same loop and differ from it in one
+switch each, one or more per contribution: the geometry (the ambient RKHS, or ARD on the parameters),
+the sampler (uniform parameters), the lengthscales (all fixed at the coverage lengthscale, which is
+the method of \citet{sartor2026sparse}), the pruning, the starts around the best candidates, the
+periodicity and the zero function. Two
+further cells complete a $2\times2$ design crossing the representation (free atoms, or the amplitudes
+of 16 fixed atoms per output at scrambled Sobol centers with the coverage lengthscale) with the
+geometry (ambient RKHS or ARD); the fixed-basis ARD cell is BoTorch's default on the coefficients, run without pruning as the BoTorch
+baseline. The
+baselines are reimplemented from their papers at the published defaults, with every departure listed
+in \sref{app:baselines}. All methods use $m=16$ atoms per output where applicable and run through one
+harness that gives them the same information: the dimensions, the periodic inputs and the budget,
+never the optimum (\sref{app:design}).
+
+\begin{table}[tp]
+\centering
+\caption{Methods compared. Variants of ALGA differ from it only in the entry shown.}
+\label{tab:methods}
+\spacingset{1}\small
+\begin{tabular}{@{}p{0.27\textwidth}p{0.31\textwidth}p{0.36\textwidth}@{}}
+\toprule
+Method & Candidates & Model and proposal \\
+\midrule
+ALGA & free atoms: $\ell$, $x$, $a$ & GP on $L^2$ distances on the box; LogEI from the sampler and steps
+around the best; pruning \\
+\quad RKHS geometry & & GP on ambient RKHS distances \\
+\quad uniform sampler & & raw candidates and design uniform in the parameter box \\
+\quad fixed $\ell$ \citep{sartor2026sparse} & $\ell$ fixed at $\ell_c$; $x$, $a$ free & \\
+\quad no pruning, no starts around the best, no periodicity, no zero function & & one switch each \\
+Free atoms, ARD & free atoms & GP on the $p$ parameters \\
+Fixed basis, RKHS & amplitudes of fixed atoms & GP on ambient RKHS distances; design and raw
+candidates uniform in the amplitudes \\
+Fixed basis, ARD & amplitudes of fixed atoms & GP on the amplitudes, uniform raw candidates (BoTorch default) \\
+\addlinespace
+\citet{vien2018bayesian} & sparse RKHS expansion, one $\ell$ & GP on RKHS distances; functional
+gradient ascent of EI, matching pursuit \\
+\citet{shilton2020sequential} & span of random GP draws & GP on $L^2$ distances; GP-UCB on a
+sequence of random subspaces through the best function \\
+\citet{kundu2026active} & span of random functions & GP on the coefficients \\
+\citet{huang2026ffbo} & span of the initial design & GP on $L^2$ distances (operator-valued kernel,
+scalar here); functional gradient ascent of UCB \\
+CMA-ES \citep{hansen2016cma} & amplitudes of fixed atoms & evolution strategy, no model \\
+Random search & sampler; uniform parameters; GP sample paths \citep{rahimi2007random} & none \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All methods get 256 evaluations on every problem, the BO methods with an initial design of 8, over
+20 seeds. Random search with each sampler is the surrogate-free test of the sampler.
+\todo{planned protocol; nothing has been run yet.}
+
+\subsection{Results}
+\label{sec:results}
+
+\todo{results to produce, one per claim.
+(1) Main comparison on all problems: curves and a table of final values and mean ranks; regret on
+the problems of \cref{tab:disciplines}, and for a few of them the best function found against the
+known minimizer.
+(2) Geometry: $L^2$ on the box against the ambient RKHS and against ARD, with the $2\times2$ design
+separating representation from geometry.
+(3) Lengthscales: ALGA against the fixed coverage lengthscale; lengthscales of the best candidates
+found.
+(4) Sampler: ALGA against uniform parameters, in BO and in random search; in the supplement, the
+initial design and the raw samples separately, and the coverage constant.
+(5) Pruning, periodicity and the zero function.
+(6) Learned policies: open-loop signals and closed-loop policy maps for Pendulum, and the Swimmer
+gait.
+(7) Timing table: seconds per evaluation of the task and of each method.}
+
+\section{Discussion}
+\label{sec:discussion}
+\todo{write after the results; the first paragraph should say what they show. The points
+below do not depend on them.}
+
+The lengthscale of the atoms, which earlier functional BO tuned for every problem, becomes a search
+variable. The price is that candidates no longer live in the RKHS of one atom. $L^2$ on the domain
+compares them in closed form, and the $L^2$ limit says what this choice gives up against an ambient
+RKHS: the ambient lengthscale $\ell_0$ matters only when it is comparable to the lengthscales of the
+atoms. The sampler is useful
+beyond BO. It is a generator of random functions with a stated covariance and unit variance for any
+number of atoms and any dimension, and here it also provides the initial designs of several baselines
+and a random-search baseline of its own.
+
+The limitations are these. The cost of a suggestion is linear in the number of evaluations and
+quadratic in the number of atoms, so the method suits objectives that are expensive to evaluate.
+\todo{quantify with the timing table.} The number of atoms is fixed, at one value for all problems;
+the ablation over $m$ measures how much that value matters, and the coverage floor
+\eqref{eq:coverage} shows what that costs in high dimension: with 16 atoms the sampler has a single
+scale at $d=27$. The variance of the sampler dips at the walls of a bounded domain, and its draws are
+not Gaussian. The ambient RKHS has the geometry of the whole line, whereas $L^2$ on the box sees the
+candidate only where it is evaluated; which is preferable is an empirical question that the ablation
+addresses.
+
+\section*{Acknowledgments}
+\todo{}
+
+\section*{Funding}
+\todo{grants, or state that no funding was obtained}
+
+\section{Disclosure statement}
+The authors report there are no competing interests to declare. \todo{confirm}
+
+\section{Data availability statement}
+The paper uses no external data. Every benchmark problem is defined by the released code, and the
+simulated control tasks are those of Gymnasium and MuJoCo, which are openly available. The code, the
+records of all runs and the scripts that produce every table and figure from them are available at
+\todo{repository and archive URLs}.
+
+\section*{Declaration of generative AI use}
+The authors used Claude Code, an AI coding assistant, to help write and test the software and to
+draft parts of the manuscript. The authors reviewed and take full responsibility for all code and text.
+
+\bigskip
+\begin{center}
+{\large\bf SUPPLEMENTARY MATERIAL}
+\end{center}
+\begin{description}
+\item[Code:] \todo{the \texttt{alga} package (\texttt{pip install alga-fbo}) and scripts to reproduce every table and figure; code
+and data supplements are expected by the journal; results archive.}
+\item[Online supplement:] (\texttt{supplement.pdf}) Numerical check of the $L^2$ limit; studies of the
+sampler; specification of the benchmark problems; experimental design and evaluation harness;
+protocol, settings and departures for every baseline; cost of a step. \todo{update once its sections
+are final.}
+\end{description}
+
+\bibliography{references}
+
+\appendix
+\section{Proofs}
+\label{app:proofs}
+
+\paragraph{\Cref{prop:ambient}.} It suffices to take $d=1$, since atoms, kernels and inner products
+factorize over dimensions. The atom $\phi_\ell(\cdot-x)$ has Fourier transform
+$\sqrt{2\pi\ell}\,e^{-\ell\omega^2/2}e^{-i\omega x}$, so by the norm of \cref{sec:background}
+\[
+\langle\phi_{\ell_1}(\cdot-x_1),\phi_{\ell_2}(\cdot-x_2)\rangle_{\Hs_{\ell_0}}
+=\frac{1}{2\pi}\int\frac{\sqrt{2\pi\ell_1}\sqrt{2\pi\ell_2}}{\sqrt{2\pi\ell_0}}
+e^{-(\ell_1+\ell_2-\ell_0)\omega^2/2}e^{-i\omega(x_1-x_2)}\,d\omega,
+\]
+which is finite for $\ell_1=\ell_2=\ell$ exactly when $2\ell-\ell_0>0$, and equals
+$\sqrt{\ell_1\ell_2/(\ell_0s)}\exp\{-(x_1-x_2)^2/(2s)\}$ with $s=\ell_1+\ell_2-\ell_0$, the
+Gaussian integral. On a circle of period $W$ the same computation with Fourier series, frequencies
+$\omega_n=2\pi n/W$, gives
+\[
+\sqrt{\frac{\ell_1\ell_2}{\ell_0}}\,\frac{\sqrt{2\pi}}{W}\sum_{n\in\mathbb Z}e^{-s\omega_n^2/2}e^{-i\omega_n(x_1-x_2)},
+\]
+which is the periodized exponential by Poisson summation.
+
+\paragraph{\Cref{prop:l2limit}.} Multiply the formula of \cref{prop:ambient} for two atoms by
+$\sqrt{\ell_0}$. The product, $\sqrt{\ell_1\ell_2/s}\,e^{-(x_1-x_2)^2/(2s)}$, tends to
+$\sqrt{\ell_1\ell_2/(\ell_1+\ell_2)}\,e^{-(x_1-x_2)^2/(2(\ell_1+\ell_2))}
+=(2\pi)^{-1/2}\int_\R\phi_{\ell_1}(t-x_1)\phi_{\ell_2}(t-x_2)\,dt$ as $\ell_0\to0$, with relative error
+$O(\ell_0/(\ell_1+\ell_2))$ uniformly in $x_1-x_2$ on bounded sets. Mixtures are finite sums and the
+$d$-dimensional case is a product.
+
+\paragraph{\Cref{cor:surrogate}.} The features are ratios of squared distances to their reference
+mean; numerator and denominator scale by the same $\prod_j\ell_{0j}^{-1/2}$, which cancels, and the
+rescaled quantities converge by \cref{prop:l2limit}. With fixed hyperparameters the posterior mean and
+variance are continuous functions of the features as long as the training covariance stays
+nonsingular, which the noise variance ensures.
+
+\paragraph{\Cref{prop:covariance}.} Given $\lambda$, the amplitudes are independent of the centers and
+of each other, with mean zero and variance $1/(m\,e(\ell))$, so the cross terms between atoms vanish
+and $K(x,x'\mid\lambda)=\sum_{i=1}^m\E[a_i^2]\,\E[\phi(x-c_i;\ell)\phi(x'-c_i;\ell)]$. Latin hypercube
+sampling leaves each center uniform on the box, so each expectation is the product over dimensions of
+$g_j$, the average over a uniform center $c$ of $\phi_j(x-c;\ell)\phi_j(x'-c;\ell)$, and
+$K=\prod_jg_j/e_j$. On an interval the product of the two atoms is
+$e^{-(x-x')^2/(4\ell)}e^{-(c-\bar x)^2/\ell}$, and averaging $c$ over $[lo,hi]$ gives $g_j$. On a
+circle, the integral over one period of the product of two wrapped atoms equals the integral over the
+line of an unwrapped atom against a wrapped one,
+$W^{-1}\sum_n\int_\R\phi(x-c;\ell)\phi(x'+nW-c;\ell)\,dc$, which is $g_j$.
+(i) By definition \eqref{eq:energy}, $e_j(\ell)=W_j^{-1}\int g_j(x,x;\ell)\,dx$, so the box average of
+$K(x,x\mid\lambda)$ is $\prod_je_j/e_j=1$. The closed form of $e_j$ on an interval follows from the
+substitution $t=x-c$: $\iint e^{-(x-c)^2/\ell}dx\,dc=\int_{-W}^{W}(W-|t|)e^{-t^2/\ell}dt$.
+(ii) With $4\ell=2\lambda_j$, on a circle
+$g_j/e_j=\sum_ne^{-(x-x'+nW_j)^2/(2\lambda_j)}\big/\sum_ne^{-n^2W_j^2/(2\lambda_j)}$.
+(iii) On an interval, $g_j/e_j$ is $e^{-(x-x')^2/(2\lambda_j)}$ times
+$\sqrt{\pi\ell}\,[\mathrm{erf}\{(hi_j-\bar x)/\sqrt\ell\}-\mathrm{erf}\{(lo_j-\bar x)/\sqrt\ell\}]/(2W_je_j)$,
+and the bracket is within 1\% of 2 when $\bar x$ is farther than $2\sqrt\ell$ from both walls.
+
+\paragraph{Excess kurtosis.} With independent centers, $u(x)=\sum_ia_i\psi_i$ with
+$\psi_i=\phi(x-c_i;\ell)$ independent and identically distributed and $a_i\sim N(0,\sigma^2)$. Fourth
+cumulants of independent terms add, and that of $a\psi$ is
+$3\sigma^4\{\E\psi^4-(\E\psi^2)^2\}$, so the excess kurtosis of $u(x)$ is
+$(3/m)\{\E\psi^4/(\E\psi^2)^2-1\}$. On a circle, for an atom narrow relative to the period,
+$\E\psi^2=\prod_j\sqrt{\pi\ell_j}/W_j$ and $\E\psi^4=\prod_j\sqrt{\pi\ell_j/2}/W_j$, whose ratio
+$\E\psi^4/(\E\psi^2)^2=\prod_jW_j/\sqrt{2\pi\ell_j}$ is $1/v$ with $\ell_j=\lambda_j/2$.
+
+\end{document}
