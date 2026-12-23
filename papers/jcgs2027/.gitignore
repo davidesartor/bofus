@@ -8,6 +8,3 @@
 *.fdb_latexmk
 *.fls
 *.synctex.gz
-
-# Benchmark dashboard (benchmark/summarize.py)
-dashboard.html

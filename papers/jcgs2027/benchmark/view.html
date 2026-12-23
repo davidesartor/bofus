@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>jcgs2027 sweep</title>
+<style>
+:root{color-scheme:light dark;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--line:#e7e7e7;--axis:#c2c2c2;
+--other:#c4c4c4;--pick:#e9f1fc;--bad:#c62828}
+@media (prefers-color-scheme:dark){:root{--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#a3a3a3;--line:#303030;
+--axis:#474747;--other:#555;--pick:#1b2b40;--bad:#ff8a80}}
+*{box-sizing:border-box}
+body{font:14px system-ui,sans-serif;color:var(--ink);background:var(--page);margin:0;height:100vh;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
+h1{font-size:15px;margin:0}h2{font-size:16px;margin:0}
+.muted{color:var(--ink2)}.push{margin-left:auto}
+button{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:4px 12px;cursor:pointer}
+button:hover{background:var(--pick)}button:disabled{opacity:.45;cursor:default}button:focus-visible,a:focus-visible,tr:focus-visible{outline:2px solid #257de0;outline-offset:-2px}
+#errors{padding:8px 16px;border-bottom:1px solid var(--line);background:var(--surface);max-height:30vh;overflow:auto}
+#errors summary{cursor:pointer;color:var(--bad);font-weight:600}
+#errors div{margin:6px 0 0;overflow-wrap:anywhere}#errors code{font-size:12px}
+main{flex:1;min-height:0;display:grid;grid-template-columns:250px minmax(0,1fr)}
+nav{overflow:auto;border-right:1px solid var(--line);padding:8px}
+nav h3{font-size:12px;color:var(--ink2);margin:14px 8px 4px;font-weight:600}
+nav a{display:flex;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:6px;color:inherit;text-decoration:none}
+nav a:hover{background:var(--line)}nav a.on{background:var(--pick);font-weight:600}
+nav a span:last-child{color:var(--ink2);font-weight:400;font-variant-numeric:tabular-nums}
+#content{overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;color:var(--ink2)}.seg button.on{background:var(--pick);color:var(--ink);font-weight:600}
+#target{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:14px}
+#plot{min-height:380px;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+.scroll{overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px;align-self:start;max-width:100%;max-height:100%}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:13px;width:100%}
+th,td{padding:5px 9px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{color:var(--ink2);font-weight:500;position:sticky;top:0;background:var(--surface);z-index:1}
+th:first-child,td:first-child{text-align:left}
+tbody tr{cursor:pointer}tbody tr:hover,tbody tr.lit{background:var(--pick)}
+th.ours,td.ours,tr.ours td{background:var(--pick);color:var(--ink)}th.ours,tr.ours td:first-child{font-weight:700}tr.ours .swatch{height:8px}
+.best{font-weight:700}.sub{color:var(--ink2);font-size:11px}
+.swatch{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:8px;vertical-align:middle}
+.empty{padding:40px;text-align:center;color:var(--ink2)}
+[hidden]{display:none!important}
+@media (max-width:1050px){#target{grid-template-columns:minmax(0,1fr)}#plot{height:420px}main{grid-template-columns:190px minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header><h1>jcgs2027 sweep</h1><span id="counts"></span><span class="muted push" id="stamp"></span><button id="refresh">Refresh</button></header>
+<details id="errors" open hidden></details>
+<main hidden><nav id="nav"></nav><section id="content">
+  <div class="bar"><h2 id="title"></h2><span class="bar push" id="controls"></span></div>
+  <div class="muted" id="hint"></div>
+  <div class="scroll" id="overview"></div>
+  <div id="target"><div id="plot"></div><div class="scroll" id="methods"></div></div>
+</section></main>
+<script src="plotly.js"></script>
+<script>
+// fixed categorical order; ours always holds the first slot, a pinned method keeps its slot until unpinned
+const LIGHT = ["#257de0","#f47230","#00b894","#f2a600","#ee7fac","#008a17","#6a4ce2","#ec4647"];
+const DARK = ["#338ced","#e76624","#00a888","#d28e05","#e24d8b","#0aac23","#9887ef","#eb6263"];
+const STATES = [["complete","✓ complete"],["running","▶ running"],["queued","… queued"],["stopped","◐ stopped early"],["failed","✕ failed"],["missing","○ no result"]];
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const dark = matchMedia("(prefers-color-scheme: dark)");
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const fmt = v => v == null ? "–" : Math.abs(v) >= 1e5 || (v && Math.abs(v) < 1e-3) ? v.toExponential(2) : String(+v.toPrecision(4));
+const quantile = (sorted, q) => { const i = q * (sorted.length - 1), l = Math.floor(i); return sorted[l] + (i - l) * ((sorted[l + 1] ?? sorted[l]) - sorted[l]); };
+const quartiles = values => { const s = values.filter(v => v != null).sort((a, b) => a - b); return s.length ? [.25, .5, .75].map(q => quantile(s, q)) : [null, null, null]; };
+const median = values => quartiles(values)[1];
+const suite = t => t.endsWith("_projection") ? "Projection" : t.endsWith("_ridge") ? "Ridge" : "Control";
+
+let runs = [], curves = {}, slots = null, shown = null;
+const view = {y: "best", x: "n", spread: "band", log: {best: false, regret: true, step: true, n: false, wall: true}};
+const current = () => decodeURIComponent(location.hash.slice(1));
+const targets = () => ["Control", "Ridge", "Projection"].flatMap(s => [...new Set(runs.map(r => r.target))].filter(t => suite(t) === s));
+const methods = () => [...new Set(runs.map(r => r.method))].sort((a, b) => (b === "ours") - (a === "ours") || a.localeCompare(b));
+const of = (target, method) => runs.filter(r => r.target === target && (!method || r.method === method));
+const done = rs => `${rs.filter(r => r.state === "complete").length}/${rs.length}`;
+
+// per target, each method's median best value and its rank
+function ranking(target) {
+  const rows = methods().map(method => { const rs = of(target, method); return {method, rs, q: quartiles(rs.map(r => r.best))}; }).filter(r => r.rs.length);
+  rows.sort((a, b) => (a.q[1] ?? Infinity) - (b.q[1] ?? Infinity));
+  rows.forEach(r => r.rank = r.q[1] == null ? null : 1 + rows.filter(o => o.q[1] != null && o.q[1] < r.q[1]).length);
+  return rows;
+}
+function meanRanks() {
+  const ranks = {};
+  for (const t of targets()) for (const r of ranking(t)) if (r.rank) (ranks[r.method] ??= []).push(r.rank);
+  return Object.fromEntries(Object.entries(ranks).map(([m, v]) => [m, v.reduce((a, b) => a + b) / v.length]));
+}
+const color = m => m in slots ? (dark.matches ? DARK : LIGHT)[slots[m]] : null;
+function pin(m) {
+  if (m === "ours") return;
+  if (m in slots) delete slots[m];
+  else {
+    const free = [1, 2, 3, 4, 5, 6, 7].find(i => !Object.values(slots).includes(i));
+    if (free) slots[m] = free;
+  }
+  draw();
+}
+
+async function get(path) {
+  const r = await fetch(path);
+  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+  return r.json();
+}
+async function refresh() {
+  $("refresh").disabled = true; $("stamp").textContent = "reading…";
+  try {
+    const s = await get("summary");
+    runs = s.runs.map(([target, method, seed, state, n, best]) => ({target, method, seed, state, n, best}));
+    curves = {}; shown = null;
+    $("stamp").textContent = `read ${s.time}`; $("stamp").title = s.dir;
+    $("counts").textContent = STATES.map(([k, label]) => [label, runs.filter(r => r.state === k).length]).filter(([, n]) => n).map(([l, n]) => `${l} ${n}`).join(" · ");
+    drawErrors(s.errors);
+    if (!slots) {
+      // ours and up to seven other methods start in color, ablations in gray
+      const others = methods().filter(m => !m.startsWith("ours")).sort().slice(0, 7);
+      slots = Object.fromEntries(["ours", ...others].map((m, i) => [m, i]));
+    }
+    document.querySelector("main").hidden = false;
+    await draw();
+  } catch (e) { $("stamp").textContent = `could not read the results (${e.message}); is benchmark/view.py still running?`; }
+  $("refresh").disabled = false;
+}
+
+function drawErrors(errors) {
+  const box = $("errors"); box.hidden = !errors.length; box.replaceChildren();
+  box.append(el("summary", `✕ ${errors.reduce((a, e) => a + e.count, 0)} logs end in an error`));
+  for (const e of errors) { const d = el("div", `${e.count}× `); d.append(el("code", e.message), el("div", `${e.log} · ${e.time}`, "sub")); box.append(d); }
+}
+
+function drawNav(target) {
+  const link = (name, label, note) => { const a = el("a"); a.href = "#" + encodeURIComponent(name); a.append(el("span", label), el("span", note)); if (name === target) a.className = "on"; return a; };
+  const nodes = [link("", "All targets", done(runs))]; let last;
+  for (const t of targets()) { if (suite(t) !== last) nodes.push(el("h3", last = suite(t))); nodes.push(link(t, t.replace(/_(ridge|projection)$/, ""), done(of(t)))); }
+  $("nav").replaceChildren(...nodes);
+}
+
+function clickable(row, act) { row.tabIndex = 0; row.onclick = act; row.onkeydown = e => { if (e.key === "Enter") act(); }; return row; }
+function table(head, rows) {
+  const t = el("table"), h = el("tr"), b = el("tbody"), top = el("thead");
+  head.forEach(c => h.append(el("th", c, c === "ours" ? "ours" : ""))); top.append(h); b.append(...rows); t.append(top, b); return t;
+}
+
+function drawOverview() {
+  const mean = meanRanks(), ms = methods().sort((a, b) => (mean[a] ?? 99) - (mean[b] ?? 99));
+  const lowest = Math.min(...Object.values(mean));
+  const first = el("tr"); first.style.cursor = "default"; first.append(el("td", "mean rank"));
+  for (const m of ms) first.append(el("td", mean[m]?.toFixed(2) ?? "–", `${mean[m] === lowest ? "best" : ""} ${m === "ours" ? "ours" : ""}`));
+  const rows = targets().map(t => {
+    const tr = clickable(el("tr"), () => location.hash = encodeURIComponent(t)), ranked = ranking(t);
+    tr.append(el("td", t));
+    for (const m of ms) {
+      const r = ranked.find(r => r.method === m), td = el("td", r ? fmt(r.q[1]) : "", `${r?.rank === 1 ? "best" : ""} ${m === "ours" ? "ours" : ""}`);
+      if (r) td.append(el("div", done(r.rs), "sub"));
+      tr.append(td);
+    }
+    return tr;
+  });
+  $("overview").replaceChildren(table(["target", ...ms], [first, ...rows]));
+}
+
+function drawMethods(target) {
+  $("methods").replaceChildren(table(["method", "median best", "seeds", "IQR"], ranking(target).map(r => {
+    const tr = clickable(el("tr"), () => pin(r.method)), name = el("td"), swatch = el("span", null, "swatch");
+    swatch.style.background = color(r.method) ?? css("--other"); name.append(swatch, r.method);
+    tr.append(name, el("td", fmt(r.q[1]), r.rank === 1 ? "best" : ""), el("td", done(r.rs)), el("td", r.q[1] == null ? "–" : `${fmt(r.q[0])} – ${fmt(r.q[2])}`));
+    if (r.method === "ours") tr.className = "ours";
+    tr.dataset.method = r.method; tr.setAttribute("aria-pressed", r.method in slots);
+    tr.onmouseenter = () => light(r.method); tr.onmouseleave = () => light(null);
+    return tr;
+  })));
+}
+
+// per method: x and quartiles over seeds at each number of evaluations, and every seed's own line
+function series(data) {
+  const out = {};
+  for (const r of data.runs) {
+    let best = Infinity, previous = 0;
+    const y = r.y.map((v, i) => {
+      if (view.y === "step") {
+        const step = r.wall[i] - previous - r.eval[i]; previous = r.wall[i];
+        return i >= r.n_init && step > 0 ? step : null;
+      }
+      if (v != null) best = Math.min(best, v);
+      const value = view.y === "regret" ? best - data.optimum : best;
+      return isFinite(value) && (!view.log[view.y] || value > 0) ? value : null;
+    });
+    (out[r.method] ??= []).push({seed: r.seed, y, x: view.x === "n" ? y.map((_, i) => i + 1) : r.wall});
+  }
+  for (const m in out) {
+    const seeds = out[m], length = Math.max(...seeds.map(s => s.y.length)), at = k => Array.from({length}, (_, i) => k(i));
+    const q = at(i => quartiles(seeds.map(s => s.y[i])));
+    out[m] = {seeds, n_init: data.runs.find(r => r.method === m).n_init, x: at(i => median(seeds.map(s => s.x[i]))), q};
+  }
+  return out;
+}
+
+let traceMethods = [];
+function light(m) {
+  document.querySelectorAll("#methods tr[data-method]").forEach(tr => tr.classList.toggle("lit", tr.dataset.method === m));
+  if (!traceMethods.length) return;
+  const lines = traceMethods.map((t, i) => [t, i]).filter(([t]) => t.line);
+  Plotly.restyle("plot", {"line.color": lines.map(([t]) => color(t.method) ?? (t.method === m ? css("--ink") : css("--other"))),
+    "line.width": lines.map(([t]) => t.method === m ? t.width + 1.5 : t.width)}, lines.map(([, i]) => i));
+}
+
+function drawPlot(data) {
+  const all = series(data), traces = [], info = [];
+  // gray context first, pinned methods on top, ours last
+  const order = Object.keys(all).sort((a, b) => (a in slots) - (b in slots) || (slots[b] ?? 0) - (slots[a] ?? 0));
+  for (const m of order) {
+    const s = all[m], c = color(m), stroke = c ?? css("--other"), ours = m === "ours", width = ours ? 4.5 : c ? 1.75 : 1.25;
+    if (view.spread === "seeds" && c) for (const r of s.seeds) {
+      traces.push({x: r.x, y: r.y, mode: "lines", opacity: .4, line: {color: stroke, width: 1}, name: m, hovertemplate: `${m}, seed ${r.seed}<br>%{y:.4g}<extra></extra>`});
+      info.push({method: m, line: true, width: 1});
+    }
+    if (view.spread === "band" && c) {
+      const p = s.x.map((x, i) => [x, ...s.q[i]]).filter(v => v[1] != null);
+      traces.push({x: [...p.map(v => v[0]), ...p.map(v => v[0]).reverse()], y: [...p.map(v => v[3]), ...p.map(v => v[1]).reverse()],
+        fill: "toself", fillcolor: stroke, opacity: ours ? .25 : .07, mode: "none", hoverinfo: "skip"});
+      info.push({method: m});
+    }
+    traces.push({x: s.x, y: s.q.map(q => q[1]), mode: "lines", line: {color: stroke, width}, name: m,
+      customdata: s.q.map((q, i) => [fmt(q[0]), fmt(q[2]), s.seeds.filter(r => r.y[i] != null).length]),
+      hovertemplate: `<b>${m}</b><br>median %{y:.4g}<br>IQR %{customdata[0]} – %{customdata[1]}<br>%{customdata[2]} seeds<extra></extra>`});
+    info.push({method: m, line: true, width});
+    // wall times differ by method: a dot where each one's initial design ends
+    const end = s.n_init - 1;
+    if (view.x === "wall" && s.q[end]?.[1] != null) {
+      traces.push({x: [s.x[end]], y: [s.q[end][1]], mode: "markers", marker: {color: stroke, size: 9, line: {color: css("--surface"), width: 2}}, name: m,
+        hovertemplate: `<b>${m}</b><br>initial design ends<br>%{y:.4g}<extra></extra>`});
+      info.push({method: m});
+    }
+  }
+  const designs = Object.values(all).map(s => s.n_init), shapes = view.x === "n" && designs.length ? [{type: "rect", xref: "x", yref: "paper", layer: "below",
+    x0: view.log.n ? 1 : 0, x1: Math.max(...designs), y0: 0, y1: 1, fillcolor: css("--ink2"), opacity: .12, line: {width: 0}}] : [];
+  // above the plot, clear of the axis and the curves; annotations take log10 on a log axis, shapes do not
+  const annotations = shapes.map(({x0}) => ({text: "initial design", x: view.log.n ? Math.log10(x0) : x0, y: 1, xref: "x", yref: "paper",
+    xanchor: "left", yanchor: "bottom", showarrow: false, font: {size: 11}}));
+  const ink2 = css("--ink2"), line = css("--line"), ax = {gridcolor: line, linecolor: css("--axis"), zeroline: false, color: ink2};
+  traceMethods = info;
+  Plotly.react("plot", traces, {paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", font: {color: ink2, size: 12, family: "system-ui, sans-serif"},
+    modebar: {bgcolor: "rgba(0,0,0,0)", color: line, activecolor: ink2}, margin: {l: 64, r: 16, t: 28, b: 48}, showlegend: false, hovermode: "closest", hoverdistance: 30, shapes, annotations, uirevision: [current(), view.x, view.y, view.log[view.x], view.log[view.y]].join(),
+    hoverlabel: {bgcolor: css("--surface"), bordercolor: line, font: {color: css("--ink")}, align: "left"},
+    xaxis: {...ax, showgrid: false, title: {text: view.x === "n" ? "evaluations" : "wall time (s)"}, type: view.log[view.x] ? "log" : "linear"},
+    yaxis: {...ax, title: {text: {best: "best value so far", regret: "regret", step: "optimizer time per step (s)"}[view.y]}, type: view.log[view.y] ? "log" : "linear"}},
+    {displaylogo: false, responsive: true, modeBarButtonsToRemove: ["select2d", "lasso2d", "autoScale2d"]});
+  const plot = $("plot"); plot.removeAllListeners?.("plotly_hover"); plot.removeAllListeners?.("plotly_unhover"); plot.removeAllListeners?.("plotly_click");
+  plot.on("plotly_hover", e => { const m = e.points[0].data.name; if (m !== shown) light(shown = m); });
+  plot.on("plotly_unhover", () => light(shown = null));
+  plot.on("plotly_click", e => pin(e.points[0].data.name));
+}
+
+function drawControls(regret, positive) {
+  const group = (key, options) => { const s = el("span", null, "seg"); for (const [v, label] of options) { const b = el("button", label, view[key] === v ? "on" : ""); b.onclick = () => { view[key] = v; draw(); }; s.append(b); } return s; };
+  const scale = (axis, disabled) => {
+    const s = el("span", null, "seg"), b = el("button", `Log ${axis}`, view.log[view[axis]] ? "on" : "");
+    b.disabled = disabled; b.title = disabled ? "This target has values at or below zero" : ""; b.setAttribute("aria-pressed", view.log[view[axis]]);
+    b.onclick = () => { view.log[view[axis]] = !view.log[view[axis]]; draw(); };
+    s.append(b); return s;
+  };
+  $("controls").replaceChildren(
+    group("y", [["best", "Best value"], ...(regret ? [["regret", "Regret"]] : []), ["step", "Step time"]]),
+    group("x", [["n", "Evaluations"], ["wall", "Wall time"]]), group("spread", [["band", "IQR"], ["seeds", "Seeds"]]),
+    scale("y", view.y === "best" && !positive), scale("x", false));
+}
+
+async function draw() {
+  const target = targets().includes(current()) ? current() : "";
+  drawNav(target);
+  $("title").textContent = target || "All targets";
+  $("overview").hidden = !!target; $("target").hidden = $("controls").hidden = !target;
+  if (!target) {
+    $("hint").textContent = "Median best value and complete seeds per method, lower is better; unfinished runs count with their best so far. Methods are sorted by mean rank. Click a target for its curves.";
+    return runs.length ? drawOverview() : $("overview").replaceChildren(el("div", "No runs in this folder yet.", "empty"));
+  }
+  $("hint").textContent = "Click a method to turn its color off or on, hover to highlight it. Drag on the chart to zoom, double-click to reset. The shaded area (a dot per method on wall time) marks the initial design.";
+  drawMethods(target);
+  const data = curves[target] ??= await get("curves/" + encodeURIComponent(target));
+  if (target !== current()) return;
+  if (view.y === "regret" && data.optimum == null) view.y = "best";
+  const positive = data.runs.every(r => r.y.every(v => v == null || v > 0));
+  if (!positive) view.log.best = false;
+  drawControls(data.optimum != null, positive);
+  if (data.runs.length) { if ($("plot").firstChild?.className === "empty") $("plot").replaceChildren(); drawPlot(data); }
+  else { Plotly.purge("plot"); traceMethods = []; $("plot").replaceChildren(el("div", "No results for this target yet.", "empty")); }
+}
+
+$("refresh").onclick = refresh;
+addEventListener("hashchange", draw);
+dark.addEventListener("change", draw);
+refresh();
+</script>
+</body>
+</html>
